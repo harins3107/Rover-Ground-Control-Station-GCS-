@@ -1,0 +1,23 @@
+[project]
+name = "movis-rover-gcs"
+version = "0.1.0"
+description = "MOVIS Rover Ground Control Station (Milestone 1: Offline-Only PySide6 GCS)"
+requires-python = ">=3.12"
+dependencies = [
+    "PySide6>=6.7,<6.9",
+    "pyqtgraph>=0.13.7",
+    "numpy>=1.26",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+    "pytest-qt>=4.4",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
+qt_api = "pyside6"

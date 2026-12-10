@@ -1,0 +1,33 @@
+# Shared Ground Control Station defaults (Milestone 1: Offline-Only)
+application:
+  name: "MOVIS Ground Control Station"
+  version: "0.1.0-m1"
+  milestone: "Milestone 1 (Offline-Only)"
+  ui_refresh_hz: 20.0
+  plot_refresh_hz: 10.0
+  diagnostics_refresh_hz: 2.0
+
+safety:
+  telemetry_stale_sec: 1.5
+  link_timeout_sec: 1.5
+  drive_watchdog_ms: 300
+  rearm_zero_hold_ms: 300
+  # Defense-in-depth: GCS must never publish directly to protected Jetson arbiter outputs.
+  protected_bridge_topics:
+    - "/cmd_vel_muxed"
+    - "/arbiter/cmd_vel"
+    - "/arbiter/arm_cmd"
+
+logging:
+  log_dir: "logs"
+  log_file: "movis_gcs.log"
+  max_bytes: 2097152
+  backup_count: 5
+  ui_ring_buffer_size: 400
+  level: "INFO"
+
+mock:
+  tick_rate_hz: 20.0
+  imu_rate_hz: 50.0
+  camera_rate_hz: 8.0
+  default_connected: true

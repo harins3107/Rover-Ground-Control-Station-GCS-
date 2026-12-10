@@ -1,0 +1,171 @@
+# CAC 2026 Competition Simulator — Phase 4 Full Unified Operations Profile
+# Supports MONITOR + MANUAL + AUTONOMOUS + 3-DOF LOADER/HOPPER CONTROL
+# strictly for the Gazebo Harmonic competition simulation (/home/lenovo/cac_sim_jazzy).
+#
+# Preserves:
+# - profile_cac2026.yaml        (default strictly READ-ONLY)
+# - profile_cac2026_manual.yaml (Phase 3 manual-only)
+# - profile_sim.yaml            (Milestone 2 Nav2 reference)
+# - profile_physical.yaml       (offline-only physical rover)
+#
+# Safety boundaries:
+# - Manual drive publishes ONLY to /teleop/cmd_vel (NEVER /cmd_vel).
+# - Autonomous mission publishes ONLY to /mission/cmd_vel (NEVER /cmd_vel).
+# - drive_arbiter exclusively owns /cmd_vel (300 ms wall-clock watchdog).
+# - Gazebo cac_sim::CmdVelWatchdog independently enforces 400 ms steady_clock timeout.
+# - Loader/hopper commands use authoritative URDF limits and ramped position control on:
+#     /arm/lift_cmd, /arm/bucket_cmd, /hopper/gate_cmd (std_msgs/msg/Float64).
+# - NEVER subscribes to /ground_truth/pose.
+profile:
+  name: "cac2026_ops"
+  display_name: "CAC 2026 Competition Ops (Manual + Autonomy + Loader)"
+  transport_mode: "mock"
+  allowed_transports: ["mock", "ros2_sim"]
+  use_sim_time: true
+
+verification:
+  as_built_verified: true
+  firmware_verified: true
+  wiring_diagram_assumed_final: false
+  notes:
+    - "Phase 4 unified competition operator console for /home/lenovo/cac_sim_jazzy (simulation only)."
+    - "Exclusive drive arbitration: /teleop/cmd_vel or /mission/cmd_vel -> drive_arbiter (300 ms) -> /cmd_vel -> Gazebo CmdVelWatchdog (400 ms)."
+    - "Authoritative URDF 3-DOF loader/hopper JointPositionController interfaces with ramped position control."
+    - "Ground truth (/ground_truth/pose) is NEVER subscribed."
+
+topics:
+  teleop_cmd_vel: "/teleop/cmd_vel"
+  teleop_arm_cmd: "/arm/lift_cmd"
+  software_stop_service: "/drive_arbiter/stop"
+  arm_system_service: "/drive_arbiter/select_teleop"
+  control_mode_service: "/drive_arbiter/select_none"
+
+ros_simulation:
+  drive_cmd_topic: "/teleop/cmd_vel"
+  forbidden_drive_topics:
+    - "/cmd_vel"
+    - "/cmd_vel_smoothed"
+    - "/cmd_vel_muxed"
+    - "/arbiter/cmd_vel"
+    - "/cac_rover/arbited_cmd_vel"
+    - "/cac_rover/diff_drive_cmd_vel"
+  arm_cmd_topics:
+    loader_lift_joint: "/arm/lift_cmd"
+    loader_bucket_joint: "/arm/bucket_cmd"
+    hopper_gate_joint: "/hopper/gate_cmd"
+  wheel_joint_map:
+    front_left_joint: "FL"
+    front_right_joint: "FR"
+    rear_left_joint: "RL"
+    rear_right_joint: "RR"
+  subscriptions:
+    clock: "/clock"
+    odom_filtered: "/odometry/filtered"
+    imu: "/imu"
+    scan_raw: "/scan"
+    lidar_points: "/lidar/points"
+    camera_image: "/rgbd/image"
+    joint_states: "/joint_states"
+  odom_fallback_topic: "/odom"
+  map_topic: "/map"
+  camera_info_topic: "/rgbd/camera_info"
+  depth_image_topic: "/rgbd/depth_image"
+  lidar_mode: "cloud_3d"
+  arena_frame_mode: "slam_map"
+  enable_nav2_diagnostics: false
+  read_only_mode: false
+  arbiter_mode: true
+  allow_autonomous_mode: true
+  allow_actuator_commands: true
+  mission_control_enabled: true
+  arbiter_status_topic: "/drive_arbiter/status"
+  gz_watchdog_status_topic: "/gz_watchdog/status"
+  mission_status_topic: "/mission/status"
+  services:
+    select_teleop_service: "/drive_arbiter/select_teleop"
+    select_mission_service: "/drive_arbiter/select_mission"
+    select_none_service: "/drive_arbiter/select_none"
+    arbiter_stop_service: "/drive_arbiter/stop"
+    mission_start_service: "/mission/start"
+    mission_pause_service: "/mission/pause"
+    mission_resume_service: "/mission/resume"
+    mission_abort_service: "/mission/abort"
+    mission_stop_service: "/mission/stop"
+    mission_reset_service: "/mission/reset"
+  tf_map_frame: "map"
+  tf_odom_frame: "odom"
+  tf_base_frame: "base_footprint"
+  camera_max_fps: 10.0
+  localhost_only_expected: true
+
+drive:
+  architecture: "4wd_skid_steer"
+  wheel_radius_m: 0.16
+  track_width_m: 0.74
+  effective_track_width_m: 0.74
+  encoder_cpr: null
+  max_linear_mps: 0.35
+  default_linear_mps: 0.10
+  max_angular_rps: 1.50
+  default_angular_rps: 0.30
+  linear_accel_mps2: 0.80
+  angular_accel_rps2: 1.50
+  command_rate_hz: 20.0
+  deadman_timeout_ms: 300
+  max_pwm: 255
+  encoder_feedback_expected: true
+
+arm:
+  kind: "sim_3dof_loader"
+  display_name: "CAC 2026 3-DOF Loader & Hopper Gate (Ramped Position Control)"
+  has_position_feedback: true
+  calibrated: true
+  mechanisms_enabled: false
+  mechanisms_note: "Authoritative URDF limits enforced; ramped position control via /arm/lift_cmd, /arm/bucket_cmd, /hopper/gate_cmd."
+  actuators:
+    loader_lift_joint:
+      label: "Loader Lift"
+      group: "loader"
+      unit: "rad"
+      min_val: -2.10
+      max_val: 0.50
+      home_val: -1.45
+    loader_bucket_joint:
+      label: "Loader Bucket"
+      group: "loader"
+      unit: "rad"
+      min_val: -1.20
+      max_val: 2.00
+      home_val: 0.90
+    hopper_gate_joint:
+      label: "Hopper Gate"
+      group: "hopper"
+      unit: "rad"
+      min_val: 0.0
+      max_val: 1.70
+      home_val: 0.0
+
+power:
+  battery_monitoring_available: false
+  nominal_bus_v: null
+  low_voltage_warn_v: null
+  rail_loss_threshold_v: null
+  adc_calibrated: false
+  aux_estop_contact_installed: false
+
+arena:
+  length_m: 9.0
+  width_m: 5.0
+  footprint_front_m: 0.55
+  footprint_rear_m: 0.55
+  footprint_half_width_m: 0.43
+  zones:
+    starting: [-4.5, -2.5]
+    obstacle: [-2.5, 0.0]
+    excavation: [0.0, 1.9]
+    construction: [1.9, 4.5]
+  berm_target:
+    x: 3.2
+    y: 1.7
+    size_x: 1.5
+    size_y: 0.9

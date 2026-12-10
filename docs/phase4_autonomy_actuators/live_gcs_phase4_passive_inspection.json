@@ -1,0 +1,70 @@
+{
+  "timestamp_utc": "2026-12-08T09:46:36Z",
+  "platform": "wayland",
+  "window_size": [
+    1434,
+    813
+  ],
+  "maximized": true,
+  "visible": true,
+  "profile": "cac2026_ops",
+  "connection": "CONNECTED",
+  "mode_badge": "MONITOR",
+  "safety_badge": "STANDBY",
+  "command_log_count": 0,
+  "arbiter": {
+    "active_source": "none",
+    "watchdog_tripped": false,
+    "status_ok": true,
+    "gz_watchdog_tripped": false,
+    "gz_watchdog_ok": true
+  },
+  "mission": {
+    "state": "READY",
+    "stage": "STANDBY",
+    "ready": true,
+    "cycle": 0,
+    "total_cycles": 2,
+    "progress_pct": 0.0,
+    "elapsed_sec": 0.0
+  },
+  "loader_measured_rad": {
+    "loader_lift_joint": -1.4500008936624977,
+    "loader_bucket_joint": 0.9000000126463739,
+    "hopper_gate_joint": -2.776396513563556e-07
+  },
+  "loader_status": "SIMULATION_LIVE",
+  "telemetry": {
+    "odom_status": "SIMULATION_LIVE",
+    "odom_frame": "map",
+    "pose": [
+      -0.007,
+      0.0,
+      -0.0069
+    ],
+    "imu_status": "SIMULATION_LIVE",
+    "imu_rate_hz": 59.4,
+    "lidar_pts": 800,
+    "lidar_hz": 7.1,
+    "camera_status": "SIMULATION_LIVE",
+    "camera_dims": [
+      848,
+      480
+    ],
+    "camera_fps": 1.6,
+    "map_status": "SIMULATION_LIVE",
+    "map_dims": [
+      144,
+      91
+    ],
+    "map_res": 0.05000000074505806,
+    "power_status": "UNAVAILABLE"
+  },
+  "ros_graph_checks": {
+    "cmd_vel_single_pub_drive_arbiter": true,
+    "gcs_zero_cmd_vel_pub": true,
+    "gcs_zero_ground_truth_sub": true,
+    "mission_zero_cmd_vel_pub": true,
+    "mission_zero_ground_truth_sub": true
+  }
+}

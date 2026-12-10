@@ -1,0 +1,118 @@
+{
+  "stage": "Phase 4H Stage 2 \u2014 Live Passive Verification (ZERO MOVEMENT)",
+  "timestamp_utc": "2026-12-08T09:40:46Z",
+  "platform": "wayland",
+  "window_size": [
+    1280,
+    720
+  ],
+  "gcs_state": {
+    "profile": "cac2026_ops",
+    "connection": "CONNECTED",
+    "mode_badge": "MONITOR",
+    "safety_badge": "STANDBY",
+    "mission_state": "SAFETY_STOPPED",
+    "mission_ready": false,
+    "mission_stage": "VALIDATE_LOCALIZATION",
+    "arm_status": "SIMULATION_LIVE",
+    "arm_measured": {
+      "loader_lift_joint": -1.450000817351809,
+      "loader_bucket_joint": 0.9000000112096285,
+      "hopper_gate_joint": -2.7755764983436996e-07
+    },
+    "odom_frame": "map",
+    "odom_status": "SIMULATION_LIVE",
+    "imu_status": "SIMULATION_LIVE",
+    "lidar_pts": 800,
+    "map_summary": "144x91 @ 0.05m (map)",
+    "drive_topic": "/teleop/cmd_vel"
+  },
+  "ros_graph_checks": {
+    "cmd_vel_single_publisher_drive_arbiter": true,
+    "gcs_zero_cmd_vel_pub": true,
+    "gcs_zero_ground_truth_sub": true,
+    "mission_zero_cmd_vel_pub": true,
+    "mission_zero_ground_truth_sub": true,
+    "mission_publishes_mission_cmd_vel": true,
+    "gcs_publishes_teleop_cmd_vel": true,
+    "gcs_publishes_3_authoritative_actuators": true
+  },
+  "passive_observation": {
+    "command_counts_during_passive_observation": {
+      "teleop_cmd_vel": 0,
+      "mission_cmd_vel": 0,
+      "lift_cmd": 0,
+      "bucket_cmd": 0,
+      "gate_cmd": 0,
+      "cmd_vel_nonzero": 0
+    },
+    "odom_displacement_m": 0.0,
+    "measured_loader_joints_rad": {
+      "hopper_gate_joint": -0.0,
+      "loader_lift_joint": -1.45,
+      "loader_bucket_joint": 0.9
+    },
+    "arbiter_status": {
+      "active_source": "none",
+      "clamped_count": 0,
+      "command_age_ms": null,
+      "ignored_inactive_count": 148,
+      "last_reject_reason": "service_stop",
+      "output_angular_z": 0.0,
+      "output_is_zero": true,
+      "output_linear_x": 0.0,
+      "rejected_count": 0,
+      "timeout_ms": 300.0,
+      "wall_time_sec": 122863.526,
+      "watchdog_tripped": false
+    },
+    "gz_watchdog_status": {
+      "watchdog_tripped": false,
+      "require_zero_reset": false,
+      "has_received_cmd": true,
+      "timeout_ms": 400.0,
+      "input_age_ms": 28.604,
+      "trip_count": 0,
+      "rejected_count": 0,
+      "clamped_count": 0,
+      "rx_count": 70877,
+      "output_linear_x": 0.0,
+      "output_angular_z": 0.0,
+      "output_is_zero": true
+    },
+    "mission_status": {
+      "cycle": 0,
+      "elapsed_sec": 0.0,
+      "fault_reason": "Service /mission/stop invoked",
+      "mission_name": "CAC 2026 Competition Dig-Carry-Unload",
+      "nav_goal": "None",
+      "nav_state": "SAFETY_STOPPED",
+      "pose_frame": "map",
+      "progress_pct": 0.0,
+      "readiness_checks": {
+        "arbiter_healthy": true,
+        "arbiter_source_valid": true,
+        "gz_watchdog_healthy": true,
+        "joint_feedback_live": true,
+        "localization_live": true,
+        "no_latched_fault": false
+      },
+      "readiness_reasons": [
+        "Mission in SAFETY_STOPPED \u2014 explicit reset required"
+      ],
+      "ready": false,
+      "short_segment_mode": false,
+      "stage": "VALIDATE_LOCALIZATION",
+      "stage_index": 0,
+      "state": "SAFETY_STOPPED",
+      "stationary_heartbeat_active": false,
+      "stop_acknowledged": true,
+      "total_cycles": 2,
+      "total_stages": 11,
+      "wall_time_sec": 122863.588
+    }
+  },
+  "gcs_node_info": "/movis_gcs_sim_node\n  Subscribers:\n    /clock: rosgraph_msgs/msg/Clock\n    /drive_arbiter/status: std_msgs/msg/String\n    /gz_watchdog/status: std_msgs/msg/String\n    /imu: sensor_msgs/msg/Imu\n    /joint_states: sensor_msgs/msg/JointState\n    /lidar/points: sensor_msgs/msg/PointCloud2\n    /map: nav_msgs/msg/OccupancyGrid\n    /mission/status: std_msgs/msg/String\n    /odom: nav_msgs/msg/Odometry\n    /odometry/filtered: nav_msgs/msg/Odometry\n    /rgbd/camera_info: sensor_msgs/msg/CameraInfo\n    /rgbd/depth_image: sensor_msgs/msg/Image\n    /rgbd/image: sensor_msgs/msg/Image\n    /scan: sensor_msgs/msg/LaserScan\n  Publishers:\n    /arm/bucket_cmd: std_msgs/msg/Float64\n    /arm/lift_cmd: std_msgs/msg/Float64\n    /hopper/gate_cmd: std_msgs/msg/Float64\n    /parameter_events: rcl_interfaces/msg/ParameterEvent\n    /rosout: rcl_interfaces/msg/Log\n    /teleop/cmd_vel: geometry_msgs/msg/Twist\n  Service Servers:\n    /movis_gcs_sim_node/describe_parameters: rcl_interfaces/srv/DescribeParameters\n    /movis_gcs_sim_node/get_parameter_types: rcl_interfaces/srv/GetParameterTypes\n    /movis_gcs_sim_node/get_parameters: rcl_interfaces/srv/GetParameters\n    /movis_gcs_sim_node/get_type_description: type_description_interfaces/srv/GetTypeDescription\n    /movis_gcs_sim_node/list_parameters: rcl_interfaces/srv/ListParameters\n    /movis_gcs_sim_node/set_parameters: rcl_interfaces/srv/SetParameters\n    /movis_gcs_sim_node/set_parameters_atomically: rcl_interfaces/srv/SetParametersAtomically\n  Service Clients:\n    /drive_arbiter/select_mission: std_srvs/srv/Trigger\n    /drive_arbiter/select_none: std_srvs/srv/Trigger\n    /drive_arbiter/select_teleop: std_srvs/srv/Trigger\n    /drive_arbiter/stop: std_srvs/srv/Trigger\n    /mission/abort: std_srvs/srv/Trigger\n    /mission/pause: std_srvs/srv/Trigger\n    /mission/reset: std_srvs/srv/Trigger\n    /mission/resume: std_srvs/srv/Trigger\n    /mission/start: std_srvs/srv/Trigger\n    /mission/stop: std_srvs/srv/Trigger\n  Action Servers:\n\n  Action Clients:",
+  "mission_node_info": "/mission_controller\n  Subscribers:\n    /drive_arbiter/status: std_msgs/msg/String\n    /gz_watchdog/status: std_msgs/msg/String\n    /joint_states: sensor_msgs/msg/JointState\n    /odom: nav_msgs/msg/Odometry\n    /odometry/filtered: nav_msgs/msg/Odometry\n    /tf: tf2_msgs/msg/TFMessage\n    /tf_static: tf2_msgs/msg/TFMessage\n  Publishers:\n    /arm/bucket_cmd: std_msgs/msg/Float64\n    /arm/lift_cmd: std_msgs/msg/Float64\n    /hopper/gate_cmd: std_msgs/msg/Float64\n    /mission/cmd_vel: geometry_msgs/msg/Twist\n    /mission/status: std_msgs/msg/String\n    /parameter_events: rcl_interfaces/msg/ParameterEvent\n    /rosout: rcl_interfaces/msg/Log\n  Service Servers:\n    /mission/abort: std_srvs/srv/Trigger\n    /mission/pause: std_srvs/srv/Trigger\n    /mission/reset: std_srvs/srv/Trigger\n    /mission/resume: std_srvs/srv/Trigger\n    /mission/start: std_srvs/srv/Trigger\n    /mission/stop: std_srvs/srv/Trigger\n    /mission_controller/describe_parameters: rcl_interfaces/srv/DescribeParameters\n    /mission_controller/get_parameter_types: rcl_interfaces/srv/GetParameterTypes\n    /mission_controller/get_parameters: rcl_interfaces/srv/GetParameters\n    /mission_controller/get_type_description: type_description_interfaces/srv/GetTypeDescription\n    /mission_controller/list_parameters: rcl_interfaces/srv/ListParameters\n    /mission_controller/set_parameters: rcl_interfaces/srv/SetParameters\n    /mission_controller/set_parameters_atomically: rcl_interfaces/srv/SetParametersAtomically\n  Service Clients:\n    /drive_arbiter/select_none: std_srvs/srv/Trigger\n    /drive_arbiter/stop: std_srvs/srv/Trigger\n  Action Servers:\n\n  Action Clients:",
+  "cmd_vel_info": "Type: geometry_msgs/msg/Twist\n\nPublisher count: 1\n\nNode name: drive_arbiter\nNode namespace: /\nTopic type: geometry_msgs/msg/Twist\nTopic type hash: RIHS01_9c45bf16fe0983d80e3cfe750d6835843d265a9a6c46bd2e609fcddde6fb8d2a\nEndpoint type: PUBLISHER\nGID: 01.0f.f5.58.cd.12.18.9b.00.00.00.00.00.00.13.03\nQoS profile:\n  Reliability: RELIABLE\n  History (Depth): UNKNOWN\n  Durability: VOLATILE\n  Lifespan: Infinite\n  Deadline: Infinite\n  Liveliness: AUTOMATIC\n  Liveliness lease duration: Infinite\n\nSubscription count: 2\n\nNode name: ros_gz_bridge\nNode namespace: /\nTopic type: geometry_msgs/msg/Twist\nTopic type hash: RIHS01_9c45bf16fe0983d80e3cfe750d6835843d265a9a6c46bd2e609fcddde6fb8d2a\nEndpoint type: SUBSCRIPTION\nGID: 01.0f.f5.58.cc.12.e2.c9.00.00.00.00.00.00.16.04\nQoS profile:\n  Reliability: RELIABLE\n  History (Depth): UNKNOWN\n  Durability: VOLATILE\n  Lifespan: Infinite\n  Deadline: Infinite\n  Liveliness: AUTOMATIC\n  Liveliness lease duration: Infinite\n\nNode name: phase4_passive_observer\nNode namespace: /\nTopic type: geometry_msgs/msg/Twist\nTopic type hash: RIHS01_9c45bf16fe0983d80e3cfe750d6835843d265a9a6c46bd2e609fcddde6fb8d2a\nEndpoint type: SUBSCRIPTION\nGID: 01.0f.f5.58.d2.46.98.34.00.00.00.00.00.00.15.04\nQoS profile:\n  Reliability: RELIABLE\n  History (Depth): UNKNOWN\n  Durability: VOLATILE\n  Lifespan: Infinite\n  Deadline: Infinite\n  Liveliness: AUTOMATIC\n  Liveliness lease duration: Infinite"
+}

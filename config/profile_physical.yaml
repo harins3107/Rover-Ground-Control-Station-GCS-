@@ -1,0 +1,98 @@
+# Physical MOVIS Rover Profile (Jetson Orin Nano + ESP32-WROOM-32)
+# IMPORTANT: Unverified hardware values remain explicitly null / uncalibrated
+# until confirmed on the as-built rover and flashed firmware.
+# Milestone 1 operates strictly offline via MockTransport.
+profile:
+  name: "physical"
+  display_name: "Physical MOVIS Rover (Unverified As-Built)"
+  transport_mode: "mock"
+  allowed_transports: ["mock"]
+  use_sim_time: false
+
+verification:
+  as_built_verified: false
+  firmware_verified: false
+  wiring_diagram_assumed_final: false
+  notes:
+    - "Wiring diagram is NOT assumed to represent the final as-built rover."
+    - "Supplied ESP32 firmware reference is NOT verified as the build flashed on hardware."
+    - "GPIO 12 (Rear Left DIR) strapping-pin boot safety requires bench measurement."
+    - "ADS1115 (5V) vs Jetson/LSM6DSO (3.3V) I2C bus voltage requires hardware confirmation."
+    - "USB isolator ground loop via Jetson 40-pin GND to Common Bus GND requires audit."
+    - "Encoder CPR, wheel radius, track width, and servo pulse limits are UNKNOWN until calibrated."
+
+topics:
+  # Future Milestone 2 ROS 2 contract — strictly routed through Jetson Control Arbiter.
+  teleop_cmd_vel: "/teleop/cmd_vel"
+  teleop_arm_cmd: "/teleop/arm_cmd"
+  software_stop_service: "/hw/software_stop"
+  arm_system_service: "/hw/arm_system"
+  control_mode_service: "/hw/control_mode"
+
+drive:
+  architecture: "4wd_skid_steer"
+  wheel_radius_m: null
+  track_width_m: null
+  effective_track_width_m: null
+  encoder_cpr: null
+  max_linear_mps: 0.25
+  default_linear_mps: 0.15
+  max_angular_rps: 0.35
+  default_angular_rps: 0.25
+  linear_accel_mps2: 0.50
+  angular_accel_rps2: 1.00
+  command_rate_hz: 15.0
+  deadman_timeout_ms: 300
+  max_pwm: 255
+  # Current ESP32 firmware reference implements NO encoder decoding.
+  encoder_feedback_expected: false
+
+arm:
+  kind: "physical_2servo"
+  display_name: "Physical 2-Servo Mechanism (Open-Loop)"
+  has_position_feedback: false
+  calibrated: false
+  mechanisms_enabled: false
+  mechanisms_note: "EXCAVATE and DUMP are disabled (firmware MECHANISM_ACTIONS_ENABLED = false)."
+  servos:
+    servo_1:
+      label: "Servo 1 (Uncalibrated)"
+      channel: 1
+      unit: "us"
+      min_us: 1000
+      max_us: 2000
+      neutral_us: 1500
+      calibrated: false
+    servo_2:
+      label: "Servo 2 (Uncalibrated)"
+      channel: 2
+      unit: "us"
+      min_us: 1000
+      max_us: 2000
+      neutral_us: 1500
+      calibrated: false
+
+power:
+  battery_monitoring_available: true
+  nominal_bus_v: 12.0
+  low_voltage_warn_v: 11.1
+  rail_loss_threshold_v: 5.0
+  adc_calibrated: false
+  aux_estop_contact_installed: false
+
+arena:
+  length_m: 9.0
+  width_m: 5.0
+  footprint_front_m: 0.55
+  footprint_rear_m: 0.45
+  footprint_half_width_m: 0.35
+  zones:
+    starting: [-4.5, -2.7]
+    obstacle: [-2.7, 2.0]
+    excavation: [2.0, 3.5]
+    construction: [3.5, 4.5]
+  berm_target:
+    x: 4.0
+    y: 0.0
+    size_x: 0.9
+    size_y: 1.25
