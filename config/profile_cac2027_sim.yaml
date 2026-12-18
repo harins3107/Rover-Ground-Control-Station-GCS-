@@ -1,0 +1,187 @@
+# CAC 2027 Navigation Simulation Profile (Opt-In Phase 2 — ROS 2 Jazzy + Gazebo Harmonic + Nav2)
+# Targets MOVIS-VITC/Caterpillar_2027 `origin/navigation_simulation` (commit afc65cd, package `cac_sim`).
+# Explicitly opt-in via `--profile cac2027_sim --transport ros2_sim`.
+#
+# Preserves all existing simulation profiles untouched:
+# - profile_cac2026_ops.yaml      (cac_sim_jazzy RTAB-Map + drive_arbiter + 3-DOF loader)
+# - profile_cac2026_manual.yaml   (cac_sim_jazzy manual-only)
+# - profile_cac2026.yaml          (cac_sim_jazzy read-only)
+# - profile_sim.yaml              (Milestone 2 Nav2 reference)
+#
+# Safety & Architecture Boundaries:
+# - Manual drive routes through `/cmd_vel_nav` -> Nav2 `velocity_smoother` -> `collision_monitor` -> `/cmd_vel`
+#   (NEVER publishes directly to `/cmd_vel` or `/cmd_vel_smoothed`).
+# - Mission control exposes validated START + STOP ONLY (`/mission/start` Trigger + `/mission/stop` Empty/Trigger):
+#   PAUSE / RESUME / RESET remain honestly disabled because `mission_state_machine` does not expose them.
+# - Actuators are observed read-only via `/joint_states` (`allow_actuator_commands: false`) so GCS
+#   never fights `mission_state_machine`.
+# - Supports Competition No-Video toggle (unsubscribes `/camera/image` on demand).
+# - NEVER subscribes to `/ground_truth/pose`.
+profile:
+  name: "cac2027_sim"
+  display_name: "CAC 2027 Nav Sim (Gazebo + Nav2)"
+  transport_mode: "mock"
+  allowed_transports: ["mock", "ros2_sim"]
+  use_sim_time: true
+
+verification:
+  as_built_verified: true
+  firmware_verified: true
+  wiring_diagram_assumed_final: false
+  notes:
+    - "Isolated opt-in profile for origin/navigation_simulation (`cac_sim` @ afc65cd, Gazebo Harmonic + Nav2)."
+    - "Authoritative 2027 2D arena (map == arena frame) with AprilTag 36h11 markers, /arena_boundary, /global_costmap/costmap, /scan_filtered, and /crater_cells."
+    - "Manual drive publishes ONLY to /cmd_vel_nav -> velocity_smoother -> collision_monitor -> /cmd_vel."
+    - "Mission control supports validated START (/mission/start) + STOP (/mission/stop); PAUSE/RESUME/RESET remain disabled; rover stays stationary on autonomy:=false until operator START."
+    - "Supports Competition No-Video toggle (disables /camera/image subscription)."
+
+topics:
+  teleop_cmd_vel: "/cmd_vel_nav"
+  teleop_arm_cmd: "/teleop/arm_cmd_disabled"
+  software_stop_service: "/mission/stop"
+  arm_system_service: "/gcs/arm_system"
+  control_mode_service: "/gcs/control_mode"
+
+ros_simulation:
+  drive_cmd_topic: "/cmd_vel_nav"
+  forbidden_drive_topics:
+    - "/cmd_vel"
+    - "/cmd_vel_smoothed"
+    - "/cmd_vel_muxed"
+    - "/arbiter/cmd_vel"
+    - "/cmd_vel_safe"
+  arm_cmd_topics: {}
+  wheel_joint_map:
+    front_left_joint: "FL"
+    front_right_joint: "FR"
+    rear_left_joint: "RL"
+    rear_right_joint: "RR"
+  subscriptions:
+    clock: "/clock"
+    odom_filtered: "/odometry/filtered"
+    imu: "/imu"
+    scan_raw: "/scan"
+    scan_filtered: "/scan_filtered"
+    crater_cells: "/crater_cells"
+    camera_image: "/camera/image"
+    joint_states: "/joint_states"
+    localization_status: "/localization/status"
+    mission_state: "/mission_state"
+    mission_status: "/mission_status"
+    collision_monitor_state: "/collision_monitor_state"
+  odom_fallback_topic: "/odom_raw"
+  slam_map_topic: "/map"
+  map_topic: "/map"
+  arena_boundary_topic: "/arena_boundary"
+  global_costmap_topic: "/global_costmap/costmap"
+  local_costmap_topic: "/local_costmap/costmap"
+  payload_level_topic: "/payload_level"
+  container_level_topic: "/container_level"
+  camera_info_topic: "/camera/camera_info"
+  depth_image_topic: "/camera/depth_image"
+  mission_status_topic: "/mission_status"
+  mission_stop_topic: "/mission/stop"
+  lidar_mode: "scan_2d"
+  arena_frame_mode: "fixed_world"
+  enable_nav2_diagnostics: true
+  read_only_mode: false
+  arbiter_mode: false
+  allow_autonomous_mode: true
+  allow_actuator_commands: false
+  mission_control_enabled: false
+  mission_control_mode: "start_stop"
+  competition_no_video_default: false
+  services:
+    bt_navigator_get_state: "/bt_navigator/get_state"
+    mission_start_service: "/mission/start"
+    mission_stop_service: "/mission/stop"
+  tf_map_frame: "map"
+  tf_odom_frame: "odom"
+  tf_base_frame: "base_footprint"
+  camera_max_fps: 10.0
+  localhost_only_expected: true
+
+drive:
+  architecture: "4wd_skid_steer"
+  wheel_radius_m: 0.16
+  track_width_m: 0.74
+  effective_track_width_m: 0.74
+  encoder_cpr: null
+  max_linear_mps: 0.48
+  default_linear_mps: 0.15
+  max_angular_rps: 0.60
+  default_angular_rps: 0.30
+  linear_accel_mps2: 0.80
+  angular_accel_rps2: 1.00
+  command_rate_hz: 20.0
+  deadman_timeout_ms: 300
+  max_pwm: 255
+  encoder_feedback_expected: true
+
+arm:
+  kind: "sim_3dof_loader"
+  display_name: "CAC 2027 Rover 2-DOF Loader & Hopper (Read-Only Telemetry)"
+  has_position_feedback: true
+  calibrated: true
+  mechanisms_enabled: false
+  mechanisms_note: "Observed read-only from /joint_states; actuator commands belong to mission_state_machine."
+  actuators:
+    loader_lift_joint:
+      label: "Loader Lift"
+      group: "loader"
+      unit: "rad"
+      min_val: -2.10
+      max_val: 0.50
+      home_val: -1.45
+    loader_bucket_joint:
+      label: "Loader Bucket"
+      group: "loader"
+      unit: "rad"
+      min_val: -1.20
+      max_val: 2.00
+      home_val: 0.90
+    hopper_gate_joint:
+      label: "Hopper Gate"
+      group: "hopper"
+      unit: "rad"
+      min_val: 0.0
+      max_val: 1.70
+      home_val: 0.0
+
+power:
+  battery_monitoring_available: false
+  nominal_bus_v: null
+  low_voltage_warn_v: null
+  rail_loss_threshold_v: null
+  adc_calibrated: false
+  aux_estop_contact_installed: false
+
+# Authoritative 2027 2D Competition Arena Geometry (`origin/navigation_simulation` `arena_params.yaml`)
+arena:
+  layout_version: "2027_2d"
+  length_m: 9.0
+  width_m: 5.0
+  footprint_front_m: 0.61
+  footprint_rear_m: 0.57
+  footprint_half_width_m: 0.44
+  zones:
+    starting: [-4.5, -2.5]
+    obstacle: [-2.5, 3.0]
+    excavation: [3.0, 4.5]
+    construction: [-4.5, -2.5]
+  zones_y:
+    starting: [0.5, 2.5]
+    obstacle: [-2.5, 2.5]
+    excavation: [-2.5, 2.5]
+    construction: [-2.5, -1.0]
+  berm_target:
+    x: -3.50
+    y: -1.75
+    size_x: 1.25
+    size_y: 0.90
+  apriltag_markers:
+    - {id: 0, x: -4.499, y: 1.65, yaw: 0.0}
+    - {id: 1, x: -4.499, y: 1.98, yaw: 0.0}
+    - {id: 2, x: -4.499, y: 2.30, yaw: 0.0}
+    - {id: 3, x: -4.280, y: 2.499, yaw: -1.5707963}
+    - {id: 4, x: -3.950, y: 2.499, yaw: -1.5707963}

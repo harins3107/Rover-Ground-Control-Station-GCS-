@@ -47,9 +47,10 @@ class RosTransport(RosTransportContract):
         logger: EventLogger,
         clock: Optional[Callable[[], float]] = None,
     ) -> None:
-        if config.profile_name not in ("simulation", "cac2026", "cac2026_manual", "cac2026_ops") or config.ros_simulation is None:
+        if config.profile_name not in ("simulation", "cac2026", "cac2026_manual", "cac2026_ops", "cac2027_sim") or config.ros_simulation is None:
             raise ValueError(
-                "RosTransport is strictly restricted to simulation profiles ('simulation', 'cac2026', 'cac2026_manual', 'cac2026_ops'). "
+                "RosTransport is strictly restricted to simulation profiles "
+                "('simulation', 'cac2026', 'cac2026_manual', 'cac2026_ops', 'cac2027_sim'). "
                 "Physical rover profile remains offline-only."
             )
         self._cfg = config
@@ -264,18 +265,81 @@ class RosTransport(RosTransportContract):
         self.command_log.append(RecordedCommand(timestamp=now, kind="SELECT_NONE", payload={}))
         return True, "Requested /drive_arbiter/select_none"
 
-    def request_mission_action(self, action: str) -> Tuple[bool, str]:
+    def request_mission_action(
+        self,
+        action: str,
+        on_done: Optional[Callable[[bool, str], None]] = None,
+    ) -> Tuple[bool, str]:
         act = str(action).strip().lower()
         if act not in ("start", "pause", "resume", "abort", "stop", "reset"):
-            return False, f"Unsupported mission action: {action!r}"
+            msg = f"Unsupported mission action: {action!r}"
+            if on_done is not None:
+                on_done(False, msg)
+            return False, msg
         if self._read_only or not self._mission_ctrl:
-            return False, "Blocked: mission control is disabled in this profile"
+            msg = "Blocked: mission control is disabled in this profile"
+            if on_done is not None:
+                on_done(False, msg)
+            return False, msg
         if not self._connected or self._worker is None:
-            return False, "ROS 2 simulation transport is not connected"
+            msg = "ROS 2 simulation transport is not connected"
+            if on_done is not None:
+                on_done(False, msg)
+            return False, msg
         now = self._clock()
-        self._worker.enqueue_mission_action(act)
+        self._worker.enqueue_mission_action(act, on_done=on_done)
         self.command_log.append(RecordedCommand(timestamp=now, kind=f"MISSION_{act.upper()}", payload={}))
         return True, f"Requested /mission/{act}"
+
+    def request_mission_stop(
+        self, on_done: Optional[Callable[[bool, str], None]] = None
+    ) -> Tuple[bool, str]:
+        """Trigger /mission/stop (Empty topic + Trigger service) for 2027 navigation stacks."""
+        if self._read_only:
+            msg = "Blocked: profile is read-only"
+            if on_done is not None:
+                on_done(False, msg)
+            return False, msg
+        if self._worker is None:
+            msg = "ROS 2 simulation worker is not running"
+            if on_done is not None:
+                on_done(False, msg)
+            return False, msg
+        now = self._clock()
+        self._worker.enqueue_mission_stop(on_done=on_done)
+        self.command_log.append(RecordedCommand(timestamp=now, kind="MISSION_STOP", payload={}))
+        self._logger.warn("RosTransport", "Mission STOP requested via /mission/stop.")
+        return True, "Requested /mission/stop"
+
+    def request_mission_start(
+        self, on_done: Optional[Callable[[bool, str], None]] = None
+    ) -> Tuple[bool, str]:
+        """Trigger validated /mission/start (std_srvs/Trigger) for CAC 2027 simulation stack."""
+        if self._read_only or self._ros_cfg.mission_control_mode != "start_stop":
+            msg = "Blocked: /mission/start is not enabled for this profile"
+            if on_done is not None:
+                on_done(False, msg)
+            return False, msg
+        if not self._connected or self._worker is None:
+            msg = "ROS 2 simulation transport is not connected"
+            if on_done is not None:
+                on_done(False, msg)
+            return False, msg
+        now = self._clock()
+        self._worker.enqueue_mission_start(on_done=on_done)
+        self.command_log.append(RecordedCommand(timestamp=now, kind="MISSION_START", payload={}))
+        self._logger.info("RosTransport", "Mission START requested via /mission/start.")
+        return True, "Requested /mission/start"
+
+    def set_competition_no_video(self, enabled: bool) -> None:
+        if self._worker is not None:
+            self._worker.set_competition_no_video(bool(enabled))
+        if enabled:
+            self._store.clear_camera_frame()
+        self._logger.info(
+            "RosTransport",
+            f"Competition No-Video mode {'ENABLED (/camera/image unsubscribed)' if enabled else 'DISABLED'}.",
+        )
 
     def send_drive_command(self, cmd: DriveCommand) -> Tuple[bool, str]:
         if self._read_only:
@@ -312,7 +376,13 @@ class RosTransport(RosTransportContract):
         )
         return True, f"Published to {self._ros_cfg.drive_cmd_topic}"
 
-    def send_stop(self, reason: str) -> Tuple[bool, str]:
+    def send_stop(
+        self,
+        reason: str,
+        *,
+        on_arbiter_ack: Optional[Callable[[bool, str], None]] = None,
+        on_mission_ack: Optional[Callable[[bool, str], None]] = None,
+    ) -> Tuple[bool, str]:
         now = self._clock()
         if self._read_only:
             self.command_log.append(
@@ -324,7 +394,11 @@ class RosTransport(RosTransportContract):
             )
             return True, "Local Software STOP latched (read-only mode)"
         if self._worker is not None:
-            self._worker.enqueue_stop(reason)
+            self._worker.enqueue_stop(
+                reason,
+                on_arbiter_ack=on_arbiter_ack,
+                on_mission_ack=on_mission_ack,
+            )
         self.command_log.append(RecordedCommand(timestamp=now, kind="STOP", payload={"reason": reason}))
         self._store.update_motor_command(
             linear_mps=0.0,

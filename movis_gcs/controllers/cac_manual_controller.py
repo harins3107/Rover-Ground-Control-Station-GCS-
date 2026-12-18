@@ -1,8 +1,8 @@
 """Safe deadman-gated manual drive controller for CAC 2026 (Phase 3).
 
 Reuses the tested pure-Python `SafeTeleopCore` state machine directly from
-`/home/lenovo/cac_sim_jazzy/scripts/safe_teleop_core.py` rather than duplicating
-its safety logic.
+`cac_sim_jazzy/scripts/safe_teleop_core.py` (configurable via `CAC_SAFE_TELEOP_CORE_PATH`)
+rather than duplicating its safety logic.
 
 Safety invariants:
 - Publishes drive commands ONLY to `/teleop/cmd_vel` (NEVER `/cmd_vel`).
@@ -32,7 +32,7 @@ from movis_gcs.core.event_logger import EventLogger
 from movis_gcs.core.telemetry_models import ControlMode, DriveCommand, SafetyState
 from movis_gcs.safety.safety_manager import SafetyManager
 
-DEFAULT_SAFE_TELEOP_CORE_PATH = Path("/home/lenovo/cac_sim_jazzy/scripts/safe_teleop_core.py")
+DEFAULT_SAFE_TELEOP_CORE_PATH = Path.home() / "cac_sim_jazzy" / "scripts" / "safe_teleop_core.py"
 VALID_DIRECTIONS = frozenset({"forward", "reverse", "left", "right"})
 
 _CACHED_CORE_MODULE: Optional[ModuleType] = None

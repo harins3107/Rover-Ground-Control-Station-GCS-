@@ -18,8 +18,8 @@ class TelemetryPanel(QFrame):
         self.setObjectName("SurfacePanel")
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 7, 10, 7)
-        layout.setSpacing(2)
+        layout.setContentsMargins(10, 5, 10, 5)
+        layout.setSpacing(1)
 
         self._header = SectionHeader("Sensor Telemetry", "MOCK DATA")
         layout.addWidget(self._header)
@@ -87,9 +87,20 @@ class TelemetryPanel(QFrame):
             hz = f"{lidar.rate_hz:.1f} Hz" if lidar.rate_hz is not None else "-- Hz"
             pts = len(snap.scan_points_xy)
             crt = len(snap.crater_points_xy)
-            self.lidar_row.set_value(
-                f"OK · {hz} · {pts} pts / {crt} crt [{lidar.status.short_tag}]", "ok"
-            )
+            raw_pts = diag.scan_raw_valid_points
+            if raw_pts is not None and not snap.is_mock_session:
+                if diag.scan_filtered_active:
+                    self.lidar_row.set_value(
+                        f"OK · {hz} · {raw_pts} raw / {pts} obst · {crt} crt [{lidar.status.short_tag}]", "ok"
+                    )
+                else:
+                    self.lidar_row.set_value(
+                        f"OK · {hz} · {raw_pts} raw (loc wait) · {crt} crt [{lidar.status.short_tag}]", "ok"
+                    )
+            else:
+                self.lidar_row.set_value(
+                    f"OK · {hz} · {pts} pts / {crt} crt [{lidar.status.short_tag}]", "ok"
+                )
         elif lidar and lidar.status == DataStatus.STALE:
             self.lidar_row.set_value("STALE", "warn")
         else:

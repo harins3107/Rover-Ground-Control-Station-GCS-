@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import dataclasses
+import math
 import threading
 import time
-from typing import Callable, Dict, Iterable, List, Optional, Tuple
+from collections import deque
+from typing import Callable, Deque, Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
 
@@ -48,12 +50,14 @@ class TelemetryStore:
         arm_kind: str,
         is_mock_session: bool = True,
         stale_timeout_sec: float = 1.5,
+        mission_stale_timeout_sec: float = 4.5,
         imu_history_len: int = 300,
         clock: Optional[Callable[[], float]] = None,
     ) -> None:
         self._lock = threading.RLock()
         self._clock = clock or time.monotonic
         self._stale_timeout = float(stale_timeout_sec)
+        self._mission_stale_timeout = max(float(stale_timeout_sec), float(mission_stale_timeout_sec))
         self._is_mock = bool(is_mock_session)
 
         self._control_mode = ControlMode.MONITOR
@@ -86,8 +90,18 @@ class TelemetryStore:
         self._camera_seq = 0
         self._occupancy_grid = OccupancyGridData()
         self._occupancy_grid_seq = 0
+        self._global_costmap = OccupancyGridData()
+        self._global_costmap_seq = 0
+        self._local_costmap = OccupancyGridData()
+        self._local_costmap_seq = 0
+        self._arena_boundary = OccupancyGridData()
+        self._arena_boundary_seq = 0
         self._map_version = 0
         self._ros_diagnostics = RosDiagnosticsTelemetry()
+        self._trajectory_xy: Deque[Tuple[float, float]] = deque(maxlen=600)
+        self._trajectory_frame: str = ""
+        self._trajectory_cached_tuple: Tuple[Tuple[float, float], ...] = ()
+        self._last_map_pose_key: Optional[Tuple[int, int, int, str, DataStatus]] = None
 
         # Fixed-size rolling ring buffers for smooth PyQtGraph plotting (10 s @ 30 Hz = 300 pts)
         self._hist_len = int(imu_history_len)
@@ -207,6 +221,47 @@ class TelemetryStore:
     def update_odometry(self, odom: OdometryTelemetry) -> None:
         with self._lock:
             self._odometry = dataclasses.replace(odom)
+            if (
+                odom.status.is_active
+                and odom.x_m is not None
+                and odom.y_m is not None
+                and math.isfinite(odom.x_m)
+                and math.isfinite(odom.y_m)
+            ):
+                if odom.frame_id != self._trajectory_frame:
+                    self._trajectory_xy.clear()
+                    self._trajectory_frame = odom.frame_id
+                    self._trajectory_cached_tuple = ()
+                pt = (round(float(odom.x_m), 3), round(float(odom.y_m), 3))
+                if not self._trajectory_xy:
+                    self._trajectory_xy.append(pt)
+                    self._trajectory_cached_tuple = tuple(self._trajectory_xy)
+                else:
+                    lx, ly = self._trajectory_xy[-1]
+                    if math.hypot(pt[0] - lx, pt[1] - ly) >= 0.04:
+                        self._trajectory_xy.append(pt)
+                        self._trajectory_cached_tuple = tuple(self._trajectory_xy)
+
+                # Quantize pose changes to 5 mm / 0.3 deg so stationary 50 Hz odom does not spam map repaints
+                pose_key = (
+                    int(round(odom.x_m * 200.0)),
+                    int(round(odom.y_m * 200.0)),
+                    int(round((odom.yaw_rad or 0.0) * 200.0)),
+                    odom.frame_id,
+                    odom.status,
+                )
+            else:
+                pose_key = (0, 0, 0, odom.frame_id, odom.status)
+
+            if pose_key != self._last_map_pose_key:
+                self._last_map_pose_key = pose_key
+                self._map_version += 1
+
+    def clear_trajectory(self) -> None:
+        with self._lock:
+            self._trajectory_xy.clear()
+            self._trajectory_frame = ""
+            self._trajectory_cached_tuple = ()
             self._map_version += 1
 
     def update_arm(self, arm: ArmTelemetry) -> None:
@@ -270,12 +325,60 @@ class TelemetryStore:
             self._occupancy_grid = OccupancyGridData(
                 status=DataStatus.UNAVAILABLE, seq=self._occupancy_grid_seq
             )
+            self._global_costmap_seq += 1
+            self._global_costmap = OccupancyGridData(
+                status=DataStatus.UNAVAILABLE, seq=self._global_costmap_seq
+            )
+            self._local_costmap_seq += 1
+            self._local_costmap = OccupancyGridData(
+                status=DataStatus.UNAVAILABLE, seq=self._local_costmap_seq
+            )
+            self._arena_boundary_seq += 1
+            self._arena_boundary = OccupancyGridData(
+                status=DataStatus.UNAVAILABLE, seq=self._arena_boundary_seq
+            )
+            self._trajectory_xy.clear()
+            self._trajectory_frame = ""
+            self._trajectory_cached_tuple = ()
             self._map_version += 1
 
     def get_latest_occupancy_grid(self) -> OccupancyGridData:
-        """Return latest latched OccupancyGrid (does not expire on stationary robot while linked)."""
+        """Return latest latched SLAM OccupancyGrid (does not expire on stationary robot while linked)."""
         with self._lock:
             return dataclasses.replace(self._occupancy_grid)
+
+    def update_global_costmap(self, grid: OccupancyGridData) -> None:
+        """Store independent /global_costmap/costmap overlay without overwriting primary SLAM /map."""
+        with self._lock:
+            self._global_costmap_seq += 1
+            self._global_costmap = dataclasses.replace(grid, seq=self._global_costmap_seq)
+            self._map_version += 1
+
+    def get_latest_global_costmap(self) -> OccupancyGridData:
+        with self._lock:
+            return dataclasses.replace(self._global_costmap)
+
+    def update_local_costmap(self, grid: OccupancyGridData) -> None:
+        """Store independent /local_costmap/costmap overlay without overwriting primary SLAM /map."""
+        with self._lock:
+            self._local_costmap_seq += 1
+            self._local_costmap = dataclasses.replace(grid, seq=self._local_costmap_seq)
+            self._map_version += 1
+
+    def get_latest_local_costmap(self) -> OccupancyGridData:
+        with self._lock:
+            return dataclasses.replace(self._local_costmap)
+
+    def update_arena_boundary(self, grid: OccupancyGridData) -> None:
+        """Store independent /arena_boundary keepout overlay without overwriting primary SLAM /map."""
+        with self._lock:
+            self._arena_boundary_seq += 1
+            self._arena_boundary = dataclasses.replace(grid, seq=self._arena_boundary_seq)
+            self._map_version += 1
+
+    def get_latest_arena_boundary(self) -> OccupancyGridData:
+        with self._lock:
+            return dataclasses.replace(self._arena_boundary)
 
     def update_ros_diagnostics(self, diag: RosDiagnosticsTelemetry) -> None:
         with self._lock:
@@ -353,9 +456,29 @@ class TelemetryStore:
                 status=self._effective_status(self._arm.status, self._arm.timestamp, now),
             )
 
+            mission_age: Optional[float] = (
+                None
+                if self._mission.timestamp is None
+                else round(max(0.0, now - self._mission.timestamp), 1)
+            )
+            if self._mission.mission_control_mode in ("stop_only", "start_stop"):
+                if self._mission.status in (DataStatus.UNAVAILABLE, DataStatus.STALE):
+                    m_status = self._mission.status
+                elif self._mission.timestamp is None:
+                    m_status = DataStatus.UNAVAILABLE
+                elif not self._mission.controller_present and (now - self._mission.timestamp) > self._mission_stale_timeout:
+                    m_status = DataStatus.STALE
+                elif self._mission.status_has_heartbeat and (now - self._mission.timestamp) > self._mission_stale_timeout:
+                    m_status = DataStatus.STALE
+                else:
+                    # Either heartbeat is fresh OR a transition-only controller is alive on the graph
+                    m_status = self._mission.status
+            else:
+                m_status = self._effective_status(self._mission.status, self._mission.timestamp, now)
             mission = dataclasses.replace(
                 self._mission,
-                status=self._effective_status(self._mission.status, self._mission.timestamp, now),
+                status=m_status,
+                last_update_age_sec=mission_age,
             )
 
             lk_status = (
@@ -401,4 +524,9 @@ class TelemetryStore:
                 ros_diagnostics=ros_diag,
                 map_version=self._map_version,
                 map_grid_seq=self._occupancy_grid_seq,
+                global_costmap_seq=self._global_costmap_seq,
+                local_costmap_seq=self._local_costmap_seq,
+                arena_boundary_seq=self._arena_boundary_seq,
+                rover_trajectory_xy=self._trajectory_cached_tuple,
+                rover_trajectory_frame=self._trajectory_frame,
             )

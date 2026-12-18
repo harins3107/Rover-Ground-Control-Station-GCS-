@@ -21,7 +21,7 @@ verification:
   firmware_verified: true
   wiring_diagram_assumed_final: false
   notes:
-    - "Opt-in Phase 3 manual driving profile for /home/lenovo/cac_sim_jazzy (simulation only)."
+    - "Opt-in Phase 3 manual driving profile for cac_sim_jazzy (simulation only)."
     - "Routes drive commands exclusively through /teleop/cmd_vel -> drive_arbiter (300 ms) -> Gazebo CmdVelWatchdog (400 ms) -> DiffDrive."
     - "Requires explicit MANUAL / T selection, Shift or hold-button deadman, and healthy arbiter + Gazebo watchdogs."
     - "Initial conservative speeds: 0.10 m/s linear, 0.30 rad/s angular; strict hard ceilings: 0.35 m/s, 1.50 rad/s."

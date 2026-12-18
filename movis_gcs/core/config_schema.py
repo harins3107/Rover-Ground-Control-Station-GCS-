@@ -97,6 +97,43 @@ class RosSimulationConfig:
     arbiter_status_topic: Optional[str] = None
     gz_watchdog_status_topic: Optional[str] = None
     mission_status_topic: Optional[str] = None
+    mission_control_mode: Literal["none", "stop_only", "start_stop", "full"] = "none"
+    competition_no_video_default: bool = False
+    arena_boundary_topic: Optional[str] = None
+    global_costmap_topic: Optional[str] = None
+    local_costmap_topic: Optional[str] = None
+    slam_map_topic: Optional[str] = None
+    payload_level_topic: Optional[str] = None
+    container_level_topic: Optional[str] = None
+    mission_stop_topic: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class RosPhysicalConfig:
+    """ROS 2 Jazzy physical manual-control contract targeting Jetson velocity_gate + esp32_bridge."""
+
+    drive_cmd_topic: str
+    estop_topic: str
+    forbidden_drive_topics: Tuple[str, ...]
+    subscriptions: Dict[str, str]
+    services: Dict[str, str]
+    encoder_freshness_sec: float = 0.5
+    status_timeout_sec: float = 1.0
+    camera_max_fps: float = 10.0
+    localhost_only_expected: bool = False
+    allow_autonomous_mode: bool = False
+    allow_actuator_commands: bool = False
+    wheel_tick_channels: Dict[str, int] = field(
+        default_factory=lambda: {"FL": 0, "RL": 1, "FR": 2, "RR": 3}
+    )
+    mission_control_mode: Literal["none", "stop_only"] = "none"
+    competition_no_video_default: bool = False
+    arena_boundary_topic: Optional[str] = None
+    global_costmap_topic: Optional[str] = None
+    local_costmap_topic: Optional[str] = None
+    slam_map_topic: Optional[str] = None
+    mission_stop_topic: Optional[str] = None
+    enable_nav2_diagnostics: bool = False
 
 
 @dataclass(frozen=True)
@@ -213,6 +250,9 @@ class ArenaConfig:
     berm_target_y: float = 0.0
     berm_target_size_x: float = 0.9
     berm_target_size_y: float = 1.25
+    layout_version: Literal["2026_1d", "2027_2d"] = "2026_1d"
+    zones_y: Dict[str, Tuple[float, float]] = field(default_factory=dict)
+    apriltag_markers: Tuple[Tuple[int, float, float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -233,3 +273,4 @@ class GcsConfig:
     power: PowerConfig
     arena: ArenaConfig
     ros_simulation: Optional[RosSimulationConfig] = None
+    ros_physical: Optional[RosPhysicalConfig] = None

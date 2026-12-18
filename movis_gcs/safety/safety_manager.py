@@ -167,6 +167,16 @@ class SafetyManager:
         self._transport.send_stop(reason)
         self._logger.error("SafetyManager", f"SOFTWARE STOP LATCHED: {reason} (Not a physical E-stop).")
 
+    def mark_stop_unconfirmed(self, warning: str = "STOP UNCONFIRMED — USE PHYSICAL E-STOP") -> None:
+        """Record an unconfirmed backend STOP acknowledgement while keeping STOP_LATCHED."""
+        with self._lock:
+            self._state = SafetyState.STOP_LATCHED
+            self._reason = warning
+            self._control_mode = ControlMode.MONITOR
+            self._deadman_active = False
+            self._sync_store()
+        self._logger.error("SafetyManager", warning)
+
     def disarm(self, reason: str = "Operator disarmed") -> None:
         with self._lock:
             if self._state == SafetyState.STOP_LATCHED:

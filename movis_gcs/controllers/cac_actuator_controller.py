@@ -1,7 +1,7 @@
 """Safe 3-DOF loader & hopper gate actuator controller for CAC 2026 (Phase 4).
 
 Authoritative URDF / Gazebo Harmonic JointPositionController interfaces
-(verified from /home/lenovo/cac_sim_jazzy/urdf/rover.urdf.xacro & launch/sim.launch.py):
+(verified from cac_sim_jazzy/urdf/rover.urdf.xacro & launch/sim.launch.py):
 - loader_lift_joint:   /arm/lift_cmd    (std_msgs/msg/Float64), [-2.10, +0.50] rad, URDF vmax 1.50 rad/s, stowed -1.45 rad
 - loader_bucket_joint: /arm/bucket_cmd  (std_msgs/msg/Float64), [-1.20, +2.00] rad, URDF vmax 2.00 rad/s, stowed +0.90 rad
 - hopper_gate_joint:   /hopper/gate_cmd (std_msgs/msg/Float64), [ 0.00, +1.70] rad, URDF vmax 1.50 rad/s, stowed  0.00 rad

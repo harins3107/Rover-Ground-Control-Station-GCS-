@@ -208,6 +208,11 @@ def build_stylesheet() -> str:
     QPushButton#SoftwareStopButton:pressed {{
         background-color: {p['fault_pressed']};
     }}
+    QPushButton#SoftwareStopButton:disabled {{
+        background-color: {p['fault_dim']};
+        color: {p['text_muted']};
+        border-color: {p['border_subtle']};
+    }}
 
     QPushButton#RearmButton {{
         background-color: {p['bg_control']};

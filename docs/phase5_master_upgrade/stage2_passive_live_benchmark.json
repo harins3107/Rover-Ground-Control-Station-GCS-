@@ -1,0 +1,291 @@
+{
+  "live_ready_initial": true,
+  "initial_snapshot": {
+    "link_state": "CONNECTED",
+    "control_mode": "MONITOR",
+    "safety_state": "DISARMED",
+    "odom_frame": "map",
+    "odom_pose": [
+      0.0,
+      -0.0,
+      -0.0012
+    ],
+    "map_dims": [
+      140,
+      91,
+      0.05000000074505806
+    ],
+    "map_frame": "map",
+    "map_coverage_pct": 22.8,
+    "map_explored_area_m2": 7.25,
+    "arena_map_tf_available": false,
+    "camera_res": [
+      848,
+      480
+    ],
+    "camera_fps": 0.7,
+    "joints_measured": {
+      "loader_lift_joint": -1.450007469385251,
+      "loader_bucket_joint": 0.9001394521240937,
+      "hopper_gate_joint": -1.7961147316219874e-08
+    },
+    "arbiter_source": "none",
+    "arbiter_ok": true,
+    "gz_watchdog_ok": true,
+    "mission_state": "READY",
+    "mission_ready": true,
+    "mission_stage": "STANDBY"
+  },
+  "soak_benchmark": {
+    "duration_sec": 600.0,
+    "avg_cpu_pct": 77.49,
+    "rss_start_mb": 169.05,
+    "rss_end_mb": 193.53,
+    "rss_growth_mb": 24.48,
+    "ui_probe_samples": 11997,
+    "ui_tick_jitter_mean_ms": 1.27,
+    "ui_tick_jitter_p95_ms": 5.34,
+    "ui_tick_jitter_max_ms": 26.4,
+    "camera_fps_avg": 1.73,
+    "map_update_hz_avg": 0.0,
+    "map_paint_count": 60,
+    "map_paint_rate_hz": 0.1,
+    "map_grid_pixmap_rebuilds": 2,
+    "camera_paint_count": 45,
+    "ros_callback_peak_ms": 11.8,
+    "camera_dropped_frames_total": 0,
+    "view_switch_count": 90,
+    "view_switch_mean_ms": 8.99,
+    "view_switch_max_ms": 27.01,
+    "timers_before": 3,
+    "timers_after": 3,
+    "clean_shutdown_ms": 41.9
+  },
+  "drop_recovery_test": {
+    "disconnect_ms": 442.5,
+    "grid_unavailable_on_disconnect": true,
+    "camera_unavailable_on_disconnect": true,
+    "mode_monitor_on_disconnect": true,
+    "recovered_live_camera_and_map": true,
+    "recovery_time_sec": 2.89,
+    "mode_remains_monitor_after_reconnect": true,
+    "safety_remains_disarmed_after_reconnect": true
+  },
+  "passive_safety_verification": {
+    "command_log_kinds": [],
+    "zero_drive_commands_sent": true,
+    "zero_arm_commands_sent": true,
+    "zero_mission_start_sent": true
+  },
+  "samples": [
+    {
+      "elapsed_sec": 30.0,
+      "rss_mb": 173.05,
+      "cpu_sec": 23.81,
+      "cam_fps": 2.3,
+      "map_hz": 0.0,
+      "cb_max_ms": 8.99,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 60.0,
+      "rss_mb": 174.86,
+      "cpu_sec": 47.77,
+      "cam_fps": 2.3,
+      "map_hz": 0.0,
+      "cb_max_ms": 8.82,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 90.0,
+      "rss_mb": 175.16,
+      "cpu_sec": 71.81,
+      "cam_fps": 2.2,
+      "map_hz": 0.0,
+      "cb_max_ms": 8.84,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 120.1,
+      "rss_mb": 175.18,
+      "cpu_sec": 95.64,
+      "cam_fps": 0.0,
+      "map_hz": 0.0,
+      "cb_max_ms": 9.06,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 150.1,
+      "rss_mb": 175.22,
+      "cpu_sec": 119.32,
+      "cam_fps": 0.8,
+      "map_hz": 0.0,
+      "cb_max_ms": 8.43,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 180.1,
+      "rss_mb": 175.32,
+      "cpu_sec": 143.1,
+      "cam_fps": 0.8,
+      "map_hz": 0.0,
+      "cb_max_ms": 8.78,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 210.1,
+      "rss_mb": 175.35,
+      "cpu_sec": 166.87,
+      "cam_fps": 1.5,
+      "map_hz": 0.0,
+      "cb_max_ms": 9.17,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 240.1,
+      "rss_mb": 175.34,
+      "cpu_sec": 191.08,
+      "cam_fps": 0.0,
+      "map_hz": 0.0,
+      "cb_max_ms": 8.35,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 270.1,
+      "rss_mb": 175.44,
+      "cpu_sec": 214.86,
+      "cam_fps": 0.0,
+      "map_hz": 0.0,
+      "cb_max_ms": 9.32,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 300.2,
+      "rss_mb": 175.45,
+      "cpu_sec": 238.64,
+      "cam_fps": 3.2,
+      "map_hz": 0.0,
+      "cb_max_ms": 9.63,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 330.2,
+      "rss_mb": 175.46,
+      "cpu_sec": 261.73,
+      "cam_fps": 3.4,
+      "map_hz": 0.0,
+      "cb_max_ms": 8.7,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 360.2,
+      "rss_mb": 175.49,
+      "cpu_sec": 284.2,
+      "cam_fps": 0.0,
+      "map_hz": 0.0,
+      "cb_max_ms": 9.32,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 390.2,
+      "rss_mb": 175.45,
+      "cpu_sec": 306.54,
+      "cam_fps": 2.9,
+      "map_hz": 0.0,
+      "cb_max_ms": 9.6,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 420.2,
+      "rss_mb": 175.52,
+      "cpu_sec": 329.08,
+      "cam_fps": 2.3,
+      "map_hz": 0.0,
+      "cb_max_ms": 9.81,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 453.3,
+      "rss_mb": 187.75,
+      "cpu_sec": 353.6,
+      "cam_fps": 2.7,
+      "map_hz": null,
+      "cb_max_ms": 8.76,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 483.4,
+      "rss_mb": 190.49,
+      "cpu_sec": 376.76,
+      "cam_fps": 3.9,
+      "map_hz": 0.0,
+      "cb_max_ms": 9.32,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 513.4,
+      "rss_mb": 193.48,
+      "cpu_sec": 399.63,
+      "cam_fps": 1.9,
+      "map_hz": 0.0,
+      "cb_max_ms": 9.69,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 543.4,
+      "rss_mb": 193.52,
+      "cpu_sec": 422.43,
+      "cam_fps": 1.6,
+      "map_hz": 0.0,
+      "cb_max_ms": 11.08,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    },
+    {
+      "elapsed_sec": 573.4,
+      "rss_mb": 193.51,
+      "cpu_sec": 444.96,
+      "cam_fps": 1.1,
+      "map_hz": 0.0,
+      "cb_max_ms": 11.8,
+      "dropped_cam_frames": 0,
+      "link": "CONNECTED",
+      "mode": "MONITOR"
+    }
+  ]
+}

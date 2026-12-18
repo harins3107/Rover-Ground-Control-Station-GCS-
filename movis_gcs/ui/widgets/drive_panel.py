@@ -35,8 +35,8 @@ class DrivePanel(QFrame):
         self._cfg = config
 
         root = QVBoxLayout(self)
-        root.setContentsMargins(10, 8, 10, 8)
-        root.setSpacing(6)
+        root.setContentsMargins(10, 5, 10, 5)
+        root.setSpacing(4)
 
         # Header row with Deadman badge inline
         hdr = QHBoxLayout()
@@ -80,7 +80,7 @@ class DrivePanel(QFrame):
             b.setObjectName("DrivePadButton")
             b.setIcon(make_icon(icon_name, PALETTE["text_primary"], 12))
             b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-            b.setFixedSize(64, 30)
+            b.setFixedSize(64, 26)
             b.pressed.connect(lambda d=direction: self.direction_held.emit(d, True))
             b.released.connect(lambda d=direction: self.direction_held.emit(d, False))
             self._pad_buttons[direction] = b
@@ -89,7 +89,7 @@ class DrivePanel(QFrame):
         self._pad_stop = QPushButton("STOP")
         self._pad_stop.setObjectName("SoftwareStopButton")
         self._pad_stop.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._pad_stop.setFixedSize(64, 30)
+        self._pad_stop.setFixedSize(64, 26)
         self._pad_stop.clicked.connect(self.software_stop_clicked.emit)
 
         pad.addWidget(make_pad_btn("forward", "FWD", "up"), 0, 1)
@@ -165,11 +165,17 @@ class DrivePanel(QFrame):
                 )
             elif mode == ControlMode.AUTONOMOUS:
                 btn.setEnabled(self._allow_autonomous)
+                is_stop_only = bool(
+                    self._cfg.ros_simulation is not None
+                    and self._cfg.ros_simulation.mission_control_mode == "stop_only"
+                )
                 btn.setToolTip(
                     "Autonomous missions are disabled in Phase 3 (manual driving only)"
                     if not self._allow_autonomous and not self._read_only
                     else "Read-only observation mode — AUTONOMOUS disabled"
                     if self._read_only
+                    else "Switch GCS to AUTONOMOUS supervision (releases manual teleop; does NOT start mission_state_machine — launch sim with autonomy:=true)"
+                    if is_stop_only
                     else "Switch to AUTONOMOUS mode"
                 )
 
@@ -187,8 +193,20 @@ class DrivePanel(QFrame):
         if self._read_only:
             for btn in self._pad_buttons.values():
                 btn.setEnabled(False)
+                btn.setToolTip("Read-only observation mode — drive controls disabled")
+            self._lin_slider.setEnabled(False)
+            self._ang_slider.setEnabled(False)
+            self._lin_slider.setToolTip("Read-only observation mode — speed controls disabled")
+            self._ang_slider.setToolTip("Read-only observation mode — speed controls disabled")
             self._last_can_drive = False
             self._deadman_badge.set_state("READ-ONLY · MONITOR", "accent")
+        else:
+            self._lin_slider.setEnabled(True)
+            self._ang_slider.setEnabled(True)
+            self._lin_slider.setToolTip(f"Linear speed limit (max {self._cfg.drive.max_linear_mps:.2f} m/s)")
+            self._ang_slider.setToolTip(f"Angular speed limit (max {self._cfg.drive.max_angular_rps:.2f} rad/s)")
+            for btn in self._pad_buttons.values():
+                btn.setToolTip("Hold to drive (release immediately stops)")
 
     @staticmethod
     def _build_slider(
@@ -285,6 +303,20 @@ class DrivePanel(QFrame):
                 self._deadman_badge.set_state("MONITOR · LOCKED", "warn")
             elif permission_state == "STOPPED":
                 self._deadman_badge.set_state("STOP LATCHED", "fault")
+            elif permission_state == "STOP LATCHED":
+                self._deadman_badge.set_state("STOP LATCHED", "fault")
+            elif permission_state == "STOP UNCONFIRMED":
+                self._deadman_badge.set_state("STOP UNCONFIRMED", "fault")
+            elif permission_state == "RC OVERRIDE":
+                self._deadman_badge.set_state("RC OVERRIDE", "warn")
+            elif permission_state == "SENSOR HOLD":
+                self._deadman_badge.set_state("SENSOR HOLD", "warn")
+            elif permission_state == "DISARMED":
+                self._deadman_badge.set_state("DISARMED · LOCKED", "warn")
+            elif permission_state == "RE-ARMING...":
+                self._deadman_badge.set_state("RE-ARMING...", "accent")
+            elif permission_state == "LINK LOST":
+                self._deadman_badge.set_state("LINK LOST", "fault")
             elif permission_state == "WATCHDOG FAULT":
                 self._deadman_badge.set_state("WATCHDOG FAULT", "fault")
             else:
@@ -323,7 +355,7 @@ class DrivePanel(QFrame):
             hz_suffix = f" {command_rate_hz:.0f}Hz" if (command_rate_hz and command_rate_hz > 0.0) else ""
             if diag.arbiter_watchdog_tripped or diag.gz_watchdog_tripped or diag.gz_watchdog_require_zero:
                 arb_tone = "fault"
-            elif src == "TELEOP" and diag.arbiter_status_ok:
+            elif src in ("TELEOP", "MISSION") and diag.arbiter_status_ok:
                 arb_tone = "ok"
             elif diag.status.is_active:
                 arb_tone = "warn"

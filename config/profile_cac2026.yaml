@@ -1,4 +1,4 @@
-# CAC 2026 Competition Simulator Profile (/home/lenovo/cac_sim_jazzy)
+# CAC 2026 Competition Simulator Profile (cac_sim_jazzy)
 # Phase 2A: Strictly READ-ONLY ROS 2 observation (telemetry, camera, LiDAR diagnostics, /map).
 # Drive publishing, /cmd_vel access, actuator commands, and motion control remain strictly blocked.
 profile:
@@ -13,7 +13,7 @@ verification:
   firmware_verified: true
   wiring_diagram_assumed_final: false
   notes:
-    - "Matches /home/lenovo/cac_sim_jazzy URDF: 4WD skid-steer (r=0.16 m, track=0.74 m) + 3-actuator over-the-top loader & hopper gate."
+    - "Matches cac_sim_jazzy URDF: 4WD skid-steer (r=0.16 m, track=0.74 m) + 3-actuator over-the-top loader & hopper gate."
     - "Phase 2A operates strictly in READ-ONLY MONITOR mode: zero drive, actuator, or mission publishers are created."
     - "Direct /cmd_vel remains explicitly forbidden until a later phase adds a command watchdog."
     - "Ground truth (/ground_truth/pose) is evaluation-only and is NEVER subscribed as operational localization."

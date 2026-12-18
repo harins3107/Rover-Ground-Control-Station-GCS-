@@ -193,6 +193,17 @@ class MissionTelemetry:
     fault_reason: str = ""
     stationary_heartbeat_active: bool = False
     stop_acknowledged: bool = False
+    operational_state: str = "UNAVAILABLE"
+    last_action_status: str = ""
+    mission_control_mode: str = "full"
+    stop_requests: int = 0
+    autonomy_enabled: Optional[bool] = None
+    controller_present: bool = False
+    status_has_heartbeat: bool = False
+    last_update_age_sec: Optional[float] = None
+    start_service_available: bool = False
+    startable: bool = False
+    start_blockers: Tuple[str, ...] = ()
     status: DataStatus = DataStatus.UNAVAILABLE
     timestamp: Optional[float] = None
 
@@ -243,6 +254,12 @@ class OccupancyGridData:
     cells: Optional[bytes] = None  # Raw int8 occupancy values (-1 unknown, 0..100 occupied)
     rgba_bytes: Optional[bytes] = None  # 4-byte-aligned top-down RGBA8888 view (width * height * 4)
     bytes_per_line: int = 0  # Always width * 4 (32-bit aligned for every grid width)
+    free_cells: int = 0
+    occupied_cells: int = 0
+    unknown_cells: int = 0
+    explored_pct: float = 0.0
+    explored_area_m2: float = 0.0
+    occupied_area_m2: float = 0.0
     status: DataStatus = DataStatus.UNAVAILABLE
     timestamp: Optional[float] = None
     seq: int = 0
@@ -259,6 +276,9 @@ class RosDiagnosticsTelemetry:
     localization_initialized: Optional[bool] = None
     localization_fixes: Optional[int] = None
     scan_filtered_active: bool = False
+    scan_raw_valid_points: Optional[int] = None
+    scan_raw_total_beams: Optional[int] = None
+    scan_filtered_valid_points: Optional[int] = None
     drive_topic: str = "N/A"
     advisory: str = ""
     read_only_mode: bool = False
@@ -280,6 +300,21 @@ class RosDiagnosticsTelemetry:
     gz_watchdog_tripped: bool = False
     gz_watchdog_require_zero: bool = False
     gz_watchdog_ok: bool = False
+    arena_map_tf_available: bool = False
+    arena_map_tf_pose: Optional[Tuple[float, float, float]] = None  # (tx, ty, yaw) of arena in map frame
+    arena_map_tf_frame: str = ""
+    map_update_rate_hz: Optional[float] = None
+    camera_dropped_frames: int = 0
+    ros_callback_max_ms: Optional[float] = None
+    competition_no_video: bool = False
+    localization_last_fix_age_sec: Optional[float] = None
+    costmap_summary: str = ""
+    slam_map_summary: str = ""
+    local_costmap_summary: str = ""
+    arena_boundary_summary: str = ""
+    map_to_odom_tf_available: bool = False
+    map_to_odom_tf: Optional[Tuple[float, float, float]] = None
+    detected_apriltag_ids: Tuple[int, ...] = ()
     status: DataStatus = DataStatus.UNAVAILABLE
     timestamp: Optional[float] = None
 
@@ -309,3 +344,8 @@ class TelemetrySnapshot:
     ros_diagnostics: RosDiagnosticsTelemetry = field(default_factory=RosDiagnosticsTelemetry)
     map_version: int = 0
     map_grid_seq: int = 0
+    global_costmap_seq: int = 0
+    local_costmap_seq: int = 0
+    arena_boundary_seq: int = 0
+    rover_trajectory_xy: Tuple[Tuple[float, float], ...] = ()
+    rover_trajectory_frame: str = ""

@@ -1,6 +1,6 @@
 # CAC 2026 Competition Simulator — Phase 4 Full Unified Operations Profile
 # Supports MONITOR + MANUAL + AUTONOMOUS + 3-DOF LOADER/HOPPER CONTROL
-# strictly for the Gazebo Harmonic competition simulation (/home/lenovo/cac_sim_jazzy).
+# strictly for the Gazebo Harmonic competition simulation (cac_sim_jazzy).
 #
 # Preserves:
 # - profile_cac2026.yaml        (default strictly READ-ONLY)
@@ -28,7 +28,7 @@ verification:
   firmware_verified: true
   wiring_diagram_assumed_final: false
   notes:
-    - "Phase 4 unified competition operator console for /home/lenovo/cac_sim_jazzy (simulation only)."
+    - "Phase 4 unified competition operator console for cac_sim_jazzy (simulation only)."
     - "Exclusive drive arbitration: /teleop/cmd_vel or /mission/cmd_vel -> drive_arbiter (300 ms) -> /cmd_vel -> Gazebo CmdVelWatchdog (400 ms)."
     - "Authoritative URDF 3-DOF loader/hopper JointPositionController interfaces with ramped position control."
     - "Ground truth (/ground_truth/pose) is NEVER subscribed."

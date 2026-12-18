@@ -1,0 +1,100 @@
+=== ROS 2 NODES (--no-daemon) ===
+/ekf_odom
+/mission_controller
+/movis_gcs_sim_node
+/movis_gcs_tf_node
+/transform_listener_impl_63fc8efd32d0
+=== ROS 2 TOPICS (--no-daemon) ===
+/parameter_events [rcl_interfaces/msg/ParameterEvent]
+/rosout [rcl_interfaces/msg/Log]
+=== ROS 2 SERVICES (--no-daemon) ===
+/drive_arbiter/describe_parameters
+/drive_arbiter/get_parameter_types
+/drive_arbiter/get_parameters
+/drive_arbiter/get_type_description
+/drive_arbiter/list_parameters
+/drive_arbiter/select_mission
+/drive_arbiter/select_none
+/drive_arbiter/select_teleop
+/drive_arbiter/set_parameters
+/drive_arbiter/set_parameters_atomically
+/drive_arbiter/stop
+/mission/abort
+/mission/pause
+/mission/reset
+/mission/resume
+/mission/start
+/mission/stop
+/mission_controller/describe_parameters
+/mission_controller/get_parameter_types
+/mission_controller/get_parameters
+/mission_controller/get_type_description
+/mission_controller/list_parameters
+/mission_controller/set_parameters
+/mission_controller/set_parameters_atomically
+=== /cmd_vel EXCLUSIVE PUBLISHER CHECK ===
+Type: geometry_msgs/msg/Twist
+
+Publisher count: 1
+
+Node name: drive_arbiter
+Node namespace: /
+Topic type: geometry_msgs/msg/Twist
+Topic type hash: RIHS01_9c45bf16fe0983d80e3cfe750d6835843d265a9a6c46bd2e609fcddde6fb8d2a
+Endpoint type: PUBLISHER
+GID: 01.0f.f5.58.df.04.07.82.00.00.00.00.00.00.13.03
+QoS profile:
+  Reliability: RELIABLE
+  History (Depth): UNKNOWN
+  Durability: VOLATILE
+  Lifespan: Infinite
+  Deadline: Infinite
+  Liveliness: AUTOMATIC
+  Liveliness lease duration: Infinite
+
+Subscription count: 1
+
+Node name: ros_gz_bridge
+Node namespace: /
+Topic type: geometry_msgs/msg/Twist
+Topic type hash: RIHS01_9c45bf16fe0983d80e3cfe750d6835843d265a9a6c46bd2e609fcddde6fb8d2a
+Endpoint type: SUBSCRIPTION
+GID: 01.0f.f5.58.de.04.8b.24.00.00.00.00.00.00.16.04
+QoS profile:
+  Reliability: RELIABLE
+  History (Depth): UNKNOWN
+  Durability: VOLATILE
+  Lifespan: Infinite
+  Deadline: Infinite
+  Liveliness: AUTOMATIC
+  Liveliness lease duration: Infinite
+
+=== /drive_arbiter/status (full) ===
+WARNING: topic [/drive_arbiter/status] does not appear to be published yet
+=== /gz_watchdog/status (full) ===
+data: '{"watchdog_tripped":false,"require_zero_reset":false,"has_received_cmd":true,"timeout_ms":400.0000,"input_age_ms":33.4227,"trip_count":0,"rejected_count":0,"clamped_count":0,"rx_count":4700,"output_linear_x":0.0000,"output_angular_z":0.0000,"output_is_zero":true}'
+---
+=== /mission/status (full) ===
+data: '{"cycle": 0, "elapsed_sec": 0.0, "fault_reason": "", "mission_name": "CAC 2026 Competition Dig-Carry-Unload", "nav_goal": "None", "nav_state": "IDLE", "pose_frame": "map", "progress_pct": 0.0, "readiness_checks": {"arbiter_healthy": true, "arbiter_source_valid": true, "gz_watchdog_healthy": true, "joint_feedback_live": true, "localization_live": true, "no_latched_fault": true}, "readiness_reasons": [], "ready": true, "short_segment_mode": false, "stage": "STANDBY", "stage_index": 0, "state": "READY", "stationary_heartbeat_active": false, "stop_acknowledged": false, "total_cycles": 2, "total_stages": 11, "wall_time_sec": 1913.291}'
+---
+=== TF CHECK: map -> base_footprint ===
+[INFO] [1796906441.172023221] [tf2_echo]: Waiting for transform map ->  base_footprint: Invalid frame ID "map" passed to canTransform argument target_frame - frame does not exist
+[INFO] [1796906443.155634397] [tf2_echo]: Waiting for transform map ->  base_footprint: Could not find a connection between 'map' and 'base_footprint' because they are not part of the same tree.Tf has two or more unconnected trees.
+At time 217.270000000
+- Translation: [0.000, -0.000, 0.000]
+- Rotation: in Quaternion (xyzw) [0.000, 0.000, -0.001, 1.000]
+- Rotation: in RPY (radian) [0.000, 0.000, -0.003]
+- Rotation: in RPY (degree) [0.000, 0.000, -0.159]
+- Matrix:
+  1.000  0.003  0.000  0.000
+ -0.003  1.000 -0.000 -0.000
+ -0.000  0.000  1.000  0.000
+  0.000  0.000  0.000  1.000
+[INFO] [1796906444.981936940] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+=== TF CHECK: map -> arena (verifying whether arena TF exists) ===
+[INFO] [1796906445.281724693] [tf2_echo]: Waiting for transform map ->  arena: Invalid frame ID "map" passed to canTransform argument target_frame - frame does not exist
+[INFO] [1796906447.263420235] [tf2_echo]: Waiting for transform map ->  arena: Invalid frame ID "map" passed to canTransform argument target_frame - frame does not exist
+[INFO] [1796906448.096312556] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+=== /drive_arbiter/status (verified) ===
+data: '{"active_source": "none", "clamped_count": 0, "command_age_ms": null, "ignored_inactive_count": 0, "last_reject_reason": "", "output_angular_z": 0.0, "output_is_zero": true, "output_linear_x": 0.0, "rejected_count": 0, "timeout_ms": 300.0, "wall_time_sec": 1962.86, "watchdog_tripped": false}'
+---

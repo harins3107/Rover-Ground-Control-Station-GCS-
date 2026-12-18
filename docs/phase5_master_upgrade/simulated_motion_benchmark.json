@@ -1,0 +1,14 @@
+{
+  "duration_sec": 12.02,
+  "avg_cpu_pct": 15.69,
+  "ui_tick_jitter_mean_ms": 2.87,
+  "ui_tick_jitter_p95_ms": 16.2,
+  "ui_tick_jitter_max_ms": 35.94,
+  "map_updates_sent": 12,
+  "map_paint_count": 62,
+  "map_paint_rate_hz": 5.16,
+  "map_grid_pixmap_rebuilds": 7,
+  "camera_paint_count": 60,
+  "trajectory_points": 1,
+  "view_switches": 3
+}

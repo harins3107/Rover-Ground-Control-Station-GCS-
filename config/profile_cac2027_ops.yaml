@@ -1,0 +1,179 @@
+# CAC 2027 Physical Competition Operations Profile (Opt-In Phase 2 — ROS 2 Jazzy)
+# Targets MOVIS-VITC/Caterpillar_2027 `origin/dev` (`cac_rover` + Phase 2 manual gate extensions).
+# Explicitly opt-in via `--profile cac2027_ops --transport ros2_physical`.
+#
+# Preserves all existing profiles untouched:
+# - profile_physical.yaml         (strictly offline mock-only)
+# - profile_physical_manual.yaml  (Phase 1 drive-only manual control)
+# - profile_cac2026*.yaml         (CAC 2026 simulation profiles)
+#
+# Safety & Scope Boundaries:
+# - Publishes manual drive ONLY to `/teleop/cmd_vel` (NEVER `/cmd_vel` or `/cmd_vel_safe`).
+# - Publishes Software STOP to `/estop` + `/velocity_gate/stop` AND Mission STOP to `/mission/stop`.
+# - Does NOT pretend mission START / PAUSE / RESUME exist: `cac_rover` `mission_state_machine`
+#   currently exposes ONLY `/mission/stop` (`Empty` topic + `Trigger` service).
+# - Supports Competition No-Video mode (unsubscribes `/camera/image` during scored runs per
+#   `origin/Documentations:CV/CV.txt`).
+# - Does NOT duplicate Nav2 planning, SLAM, costmaps, or obstacle avoidance.
+# - All physical actuator commands remain disabled from GCS.
+profile:
+  name: "cac2027_ops"
+  display_name: "CAC 2027 Physical Ops (ROS 2)"
+  transport_mode: "mock"
+  allowed_transports: ["mock", "ros2_physical"]
+  use_sim_time: false
+
+verification:
+  as_built_verified: false
+  firmware_verified: false
+  wiring_diagram_assumed_final: false
+  notes:
+    - "Opt-in 2027 competition operator console targeting origin/dev `cac_rover` (commit d29d548 + Phase 2 manual gate)."
+    - "Mission control is honestly STOP-ONLY (/mission/stop): mission_state_machine does not expose start/pause/resume services."
+    - "Competition No-Video toggle unsubscribes /camera/image to comply with scored-run telemetry rules."
+    - "Publishes ONLY to /teleop/cmd_vel, /estop, and /mission/stop; NEVER /cmd_vel or /cmd_vel_safe."
+    - "Physical hardware blockers (GPIO 12/5, encoder 3.3V, E-stop relay, wheel geometry) remain UNVERIFIED."
+
+topics:
+  teleop_cmd_vel: "/teleop/cmd_vel"
+  teleop_arm_cmd: "/teleop/arm_cmd_disabled"
+  software_stop_service: "/velocity_gate/stop"
+  arm_system_service: "/velocity_gate/resume"
+  control_mode_service: "/velocity_gate/select_teleop"
+
+ros_physical:
+  drive_cmd_topic: "/teleop/cmd_vel"
+  estop_topic: "/estop"
+  mission_stop_topic: "/mission/stop"
+  forbidden_drive_topics:
+    - "/cmd_vel"
+    - "/cmd_vel_safe"
+    - "/cmd_vel_smoothed"
+    - "/cmd_vel_muxed"
+    - "/arbiter/cmd_vel"
+    - "/arbiter/arm_cmd"
+  subscriptions:
+    gate_status: "/velocity_gate/status"
+    gate_hold: "/velocity_gate/hold"
+    esp32_status: "/esp32/status"
+    odom_raw: "/odom_raw"
+    odom_filtered: "/odometry/filtered"
+    wheel_ticks: "/wheel_ticks"
+    imu: "/imu"
+    scan_raw: "/scan"
+    scan_filtered: "/scan_filtered"
+    crater_cells: "/crater_cells"
+    localization_status: "/localization/status"
+    mission_state: "/mission_state"
+    mission_status: "/mission_status"
+    payload_level: "/payload_level"
+    container_level: "/container_level"
+    camera_image: "/camera/image"
+    depth_image: "/camera/depth_image"
+    camera_info: "/camera/camera_info"
+    collision_monitor_state: "/collision_monitor_state"
+  slam_map_topic: "/map"
+  arena_boundary_topic: "/arena_boundary"
+  global_costmap_topic: "/global_costmap/costmap"
+  services:
+    gate_stop_service: "/velocity_gate/stop"
+    gate_resume_service: "/velocity_gate/resume"
+    select_teleop_service: "/velocity_gate/select_teleop"
+    select_none_service: "/velocity_gate/select_none"
+    select_auto_service: "/velocity_gate/select_auto"
+    mission_stop_service: "/mission/stop"
+    bt_navigator_get_state: "/bt_navigator/get_state"
+  encoder_freshness_sec: 0.5
+  status_timeout_sec: 1.0
+  camera_max_fps: 10.0
+  localhost_only_expected: false
+  allow_autonomous_mode: true
+  allow_actuator_commands: false
+  mission_control_mode: "stop_only"
+  competition_no_video_default: false
+  enable_nav2_diagnostics: true
+  wheel_tick_channels:
+    FL: 0
+    RL: 1
+    FR: 2
+    RR: 3
+
+drive:
+  architecture: "4wd_skid_steer"
+  wheel_radius_m: null
+  track_width_m: null
+  effective_track_width_m: null
+  encoder_cpr: null
+  max_linear_mps: 0.35
+  default_linear_mps: 0.12
+  max_angular_rps: 0.60
+  default_angular_rps: 0.25
+  linear_accel_mps2: 0.50
+  angular_accel_rps2: 1.00
+  command_rate_hz: 20.0
+  deadman_timeout_ms: 300
+  max_pwm: 120
+  encoder_feedback_expected: true
+
+arm:
+  kind: "physical_2servo"
+  display_name: "CAC 2027 Physical Mechanism (Disabled in GCS)"
+  has_position_feedback: false
+  calibrated: false
+  mechanisms_enabled: false
+  mechanisms_note: "Physical mechanism actuators are owned by onboard hardware/autonomy and disabled from GCS."
+  servos:
+    servo_1:
+      label: "Arm Actuator (Disabled in GCS)"
+      channel: 1
+      unit: "us"
+      min_us: 1000
+      max_us: 2000
+      neutral_us: 1500
+      calibrated: false
+    servo_2:
+      label: "Gate Actuator (Disabled in GCS)"
+      channel: 2
+      unit: "us"
+      min_us: 1000
+      max_us: 2000
+      neutral_us: 1500
+      calibrated: false
+
+power:
+  battery_monitoring_available: false
+  nominal_bus_v: 12.0
+  low_voltage_warn_v: 11.1
+  rail_loss_threshold_v: 5.0
+  adc_calibrated: false
+  aux_estop_contact_installed: false
+
+# Authoritative 2027 2D Competition Arena Geometry (`origin/dev` `cac_rover/config/arena_params.yaml`)
+arena:
+  layout_version: "2027_2d"
+  length_m: 9.0
+  width_m: 5.0
+  footprint_front_m: 0.69
+  footprint_rear_m: 0.25
+  footprint_half_width_m: 0.27
+  zones:
+    starting: [-4.5, -2.5]
+    obstacle: [-2.5, 3.0]
+    excavation: [3.0, 4.5]
+    construction: [-4.5, -2.5]
+  zones_y:
+    starting: [0.5, 2.5]
+    obstacle: [-2.5, 2.5]
+    excavation: [-2.5, 2.5]
+    construction: [-2.5, -1.0]
+  berm_target:
+    x: -3.50
+    y: -1.75
+    size_x: 1.25
+    size_y: 0.90
+  apriltag_markers:
+    - {id: 0, x: -4.499, y: 1.65, yaw: 0.0}
+    - {id: 1, x: -4.499, y: 1.98, yaw: 0.0}
+    - {id: 2, x: -4.499, y: 2.30, yaw: 0.0}
+    - {id: 3, x: -4.280, y: 2.499, yaw: -1.5707963}
+    - {id: 4, x: -3.950, y: 2.499, yaw: -1.5707963}

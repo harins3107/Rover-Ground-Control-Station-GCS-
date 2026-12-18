@@ -1,0 +1,142 @@
+# Physical MOVIS Rover — Opt-In Phase 1 Manual Control Profile (ROS 2 Jazzy)
+# Explicitly opt-in via `--profile physical_manual --transport ros2_physical`.
+# Preserves `profile_physical.yaml` as the strictly offline mock-default profile.
+#
+# Safety boundaries:
+# - Publishes manual drive commands ONLY to `/teleop/cmd_vel` (20 Hz Shift/hold deadman).
+# - NEVER publishes directly to `/cmd_vel` or `/cmd_vel_safe` (sole publisher: Jetson velocity_gate).
+# - NEVER opens local serial ports (zero pyserial in GCS; Jetson esp32_bridge owns USB serial).
+# - Explicitly requires RE-ARM (/velocity_gate/resume) then MANUAL (/velocity_gate/select_teleop).
+# - Phase 1 disables all actuator commands and all autonomous navigation / mission commands.
+# - The 0.5 s encoder/odometry freshness threshold is an initial configurable software policy,
+#   NOT a validated physical hardware limit.
+profile:
+  name: "physical_manual"
+  display_name: "Physical Rover Manual (ROS 2)"
+  transport_mode: "mock"
+  allowed_transports: ["mock", "ros2_physical"]
+  use_sim_time: false
+
+verification:
+  as_built_verified: false
+  firmware_verified: false
+  wiring_diagram_assumed_final: false
+  notes:
+    - "Opt-in Phase 1 manual control profile for Jetson velocity_gate -> esp32_bridge -> motor_controller_enc.ino."
+    - "Software-only integration: hardware blockers (GPIO 12/5, encoder 3.3V, E-stop relay, wheel geometry) remain UNVERIFIED."
+    - "Publishes ONLY to /teleop/cmd_vel and /estop; /cmd_vel and /cmd_vel_safe are strictly forbidden."
+    - "Actuator commands and autonomous navigation/missions are strictly disabled in Phase 1."
+    - "Encoder freshness threshold (0.5 s) is an initial configurable software policy, not a validated hardware limit."
+
+topics:
+  teleop_cmd_vel: "/teleop/cmd_vel"
+  teleop_arm_cmd: "/teleop/arm_cmd_disabled"
+  software_stop_service: "/velocity_gate/stop"
+  arm_system_service: "/velocity_gate/resume"
+  control_mode_service: "/velocity_gate/select_teleop"
+
+ros_physical:
+  drive_cmd_topic: "/teleop/cmd_vel"
+  estop_topic: "/estop"
+  forbidden_drive_topics:
+    - "/cmd_vel"
+    - "/cmd_vel_safe"
+    - "/cmd_vel_smoothed"
+    - "/cmd_vel_muxed"
+    - "/arbiter/cmd_vel"
+    - "/arbiter/arm_cmd"
+  subscriptions:
+    gate_status: "/velocity_gate/status"
+    gate_hold: "/velocity_gate/hold"
+    esp32_status: "/esp32/status"
+    odom_raw: "/odom_raw"
+    odom_filtered: "/odometry/filtered"
+    wheel_ticks: "/wheel_ticks"
+    imu: "/imu"
+    scan_raw: "/scan"
+    camera_image: "/camera/image"
+  services:
+    gate_stop_service: "/velocity_gate/stop"
+    gate_resume_service: "/velocity_gate/resume"
+    select_teleop_service: "/velocity_gate/select_teleop"
+    select_none_service: "/velocity_gate/select_none"
+  # Initial configurable software freshness policy (NOT a validated hardware limit)
+  encoder_freshness_sec: 0.5
+  status_timeout_sec: 1.0
+  camera_max_fps: 10.0
+  localhost_only_expected: false
+  allow_autonomous_mode: false
+  allow_actuator_commands: false
+  # Wheel channel mapping matching motor_controller_enc.ino & esp32_bridge.py (c0=FL, c1=RL, c2=FR, c3=RR)
+  wheel_tick_channels:
+    FL: 0
+    RL: 1
+    FR: 2
+    RR: 3
+
+drive:
+  architecture: "4wd_skid_steer"
+  wheel_radius_m: null
+  track_width_m: null
+  effective_track_width_m: null
+  encoder_cpr: null
+  max_linear_mps: 0.25
+  default_linear_mps: 0.10
+  max_angular_rps: 0.50
+  default_angular_rps: 0.25
+  linear_accel_mps2: 0.50
+  angular_accel_rps2: 1.00
+  command_rate_hz: 20.0
+  deadman_timeout_ms: 300
+  max_pwm: 120
+  encoder_feedback_expected: true
+
+arm:
+  kind: "physical_2servo"
+  display_name: "Physical Mechanism (Disabled in Phase 1)"
+  has_position_feedback: false
+  calibrated: false
+  mechanisms_enabled: false
+  mechanisms_note: "All physical actuator and mechanism commands are strictly disabled in Phase 1 manual control."
+  servos:
+    servo_1:
+      label: "Servo 1 (Disabled Phase 1)"
+      channel: 1
+      unit: "us"
+      min_us: 1000
+      max_us: 2000
+      neutral_us: 1500
+      calibrated: false
+    servo_2:
+      label: "Servo 2 (Disabled Phase 1)"
+      channel: 2
+      unit: "us"
+      min_us: 1000
+      max_us: 2000
+      neutral_us: 1500
+      calibrated: false
+
+power:
+  battery_monitoring_available: false
+  nominal_bus_v: 12.0
+  low_voltage_warn_v: 11.1
+  rail_loss_threshold_v: 5.0
+  adc_calibrated: false
+  aux_estop_contact_installed: false
+
+arena:
+  length_m: 9.0
+  width_m: 5.0
+  footprint_front_m: 0.69
+  footprint_rear_m: 0.25
+  footprint_half_width_m: 0.27
+  zones:
+    starting: [-4.5, -2.7]
+    obstacle: [-2.7, 2.0]
+    excavation: [2.0, 3.5]
+    construction: [3.5, 4.5]
+  berm_target:
+    x: 4.0
+    y: 0.0
+    size_x: 0.9
+    size_y: 1.25

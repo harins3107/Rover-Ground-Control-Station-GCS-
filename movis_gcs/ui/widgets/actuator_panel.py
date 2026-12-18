@@ -45,8 +45,8 @@ class ActuatorPanel(QFrame):
         self._expanded = False
 
         self._root = QVBoxLayout(self)
-        self._root.setContentsMargins(10, 6, 10, 6)
-        self._root.setSpacing(5)
+        self._root.setContentsMargins(10, 4, 10, 4)
+        self._root.setSpacing(3)
 
         # Collapsible header bar
         hdr = QHBoxLayout()
@@ -77,6 +77,9 @@ class ActuatorPanel(QFrame):
         self._stop_all_btn: QPushButton | None = None
         self._status_label: QLabel | None = None
         self._last_can_cmd: bool | None = None
+        self._last_meta_txt: str = ""
+        self._last_status_txt: str = ""
+        self._last_status_err: bool | None = None
 
         self.rebuild_for_config(arm_cfg, loader_read_only=self._loader_read_only)
 
@@ -120,6 +123,9 @@ class ActuatorPanel(QFrame):
         self._gate_close_btn = None
         self._stop_all_btn = None
         self._last_can_cmd = None
+        self._last_meta_txt = ""
+        self._last_status_txt = ""
+        self._last_status_err = None
 
         # Detach and destroy previous container immediately so zero ghost widgets remain
         if self._body_host is not None:
@@ -338,9 +344,13 @@ class ActuatorPanel(QFrame):
 
     def set_status_message(self, message: str, is_error: bool = False) -> None:
         if self._status_label is not None:
-            color = PALETTE["warn"] if is_error else PALETTE["text_secondary"]
-            self._status_label.setText(message)
-            self._status_label.setStyleSheet(f"color: {color}; font-size: 10px; background: transparent;")
+            if message != self._last_status_txt:
+                self._status_label.setText(message)
+                self._last_status_txt = message
+            if is_error != self._last_status_err:
+                color = PALETTE["warn"] if is_error else PALETTE["text_secondary"]
+                self._status_label.setStyleSheet(f"color: {color}; font-size: 10px; background: transparent;")
+                self._last_status_err = is_error
 
     def update_from_snapshot(
         self,
@@ -349,6 +359,7 @@ class ActuatorPanel(QFrame):
         *,
         motion_state: str | None = None,
         targets: dict[str, float] | None = None,
+        fault_reason: str | None = None,
     ) -> None:
         if not self._expanded:
             return
@@ -357,20 +368,40 @@ class ActuatorPanel(QFrame):
         effective_can_cmd = can_command and not is_ro_loader
         if effective_can_cmd != self._last_can_cmd:
             self._last_can_cmd = effective_can_cmd
+            lock_tip = (
+                "Read-only observation mode — loader actuators disabled"
+                if is_ro_loader
+                else "Requires ARMED + MANUAL mode (and stationary rover) to command actuators"
+                if not effective_can_cmd
+                else "Drag and release to command ramped position within URDF limits"
+            )
             for slider in self._sliders.values():
                 slider.setEnabled(effective_can_cmd)
+                slider.setToolTip(lock_tip)
             if self._home_btn is not None:
                 self._home_btn.setEnabled(effective_can_cmd)
+                self._home_btn.setToolTip(
+                    "Coordinated ramped STOW (lift=-1.45, bucket=+0.90, gate=0.00 rad)"
+                    if effective_can_cmd
+                    else lock_tip
+                )
             if self._gate_open_btn is not None:
                 self._gate_open_btn.setEnabled(effective_can_cmd)
+                self._gate_open_btn.setToolTip("Open rear hopper gate (+1.40 rad, ramped)" if effective_can_cmd else lock_tip)
             if self._gate_close_btn is not None:
                 self._gate_close_btn.setEnabled(effective_can_cmd)
+                self._gate_close_btn.setToolTip("Close rear hopper gate (0.00 rad, ramped)" if effective_can_cmd else lock_tip)
 
         arm = snap.arm
         if isinstance(self._arm_cfg, SimThreeActuatorLoaderConfig) and not self._loader_read_only:
             fb_tag = arm.status.short_tag
             m_tag = motion_state or "IDLE"
-            self._meta_label.setText(f"3-DOF · {m_tag} · {fb_tag}")
+            meta_txt = f"3-DOF · {m_tag} · {fb_tag}"
+            if meta_txt != self._last_meta_txt:
+                self._meta_label.setText(meta_txt)
+                self._last_meta_txt = meta_txt
+            if motion_state == "FAULT" and fault_reason:
+                self.set_status_message(f"ACTUATOR FAULT: {fault_reason}", is_error=True)
 
         if isinstance(self._arm_cfg, PhysicalTwoServoArmConfig):
             for name, spec in self._arm_cfg.servos.items():

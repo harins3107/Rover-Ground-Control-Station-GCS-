@@ -18,15 +18,30 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--profile",
-        choices=("physical", "simulation", "cac2026", "cac2026_manual", "cac2026_ops"),
+        choices=(
+            "physical",
+            "physical_manual",
+            "simulation",
+            "cac2026",
+            "cac2026_manual",
+            "cac2026_ops",
+            "cac2027_ops",
+            "cac2027_sim",
+        ),
         default="physical",
-        help="Initial rover configuration profile (default: physical; cac2026 is read-only; cac2026_manual is manual-only; cac2026_ops is full competition console)",
+        help="Initial rover configuration profile (default: physical mock-only)",
     )
     parser.add_argument(
         "--transport",
-        choices=("mock", "ros2_sim"),
+        choices=("mock", "ros2_sim", "ros2_physical"),
         default="mock",
-        help="Transport backend: 'mock' (offline) or 'ros2_sim' (simulation profile only)",
+        help="Transport backend: 'mock' (offline), 'ros2_sim' (simulation profiles), or 'ros2_physical' (physical_manual / cac2027_ops)",
+    )
+    parser.add_argument(
+        "--no-video",
+        action="store_true",
+        default=False,
+        help="Enable Competition No-Video mode (disables /camera/image subscription for scored runs)",
     )
     return parser.parse_args(argv)
 
@@ -42,7 +57,11 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationName("MOVIS Rover GCS")
     app.setOrganizationName("MOVIS")
 
-    window = MainWindow(profile=args.profile, transport=args.transport)
+    window = MainWindow(
+        profile=args.profile,
+        transport=args.transport,
+        competition_no_video=bool(args.no_video),
+    )
     window.show()
     return app.exec()
 

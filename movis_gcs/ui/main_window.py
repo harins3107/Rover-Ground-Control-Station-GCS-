@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import time
 from typing import Dict, Optional
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QKeyEvent
-from PySide6.QtWidgets import QApplication, QHBoxLayout, QMainWindow, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QLabel, QMainWindow, QVBoxLayout, QWidget
 
 from movis_gcs.comms.base_transport import TransportInterface
 from movis_gcs.comms.mock_transport import MockTransport
@@ -18,6 +19,7 @@ from movis_gcs.controllers.cac_manual_controller import CacManualController
 from movis_gcs.controllers.cac_mission_controller import CacMissionController
 from movis_gcs.controllers.control_mode_manager import ControlModeManager
 from movis_gcs.controllers.drive_controller import DriveController
+from movis_gcs.controllers.physical_manual_controller import PhysicalManualController
 from movis_gcs.core.config_loader import load_config
 from movis_gcs.core.config_schema import (
     GcsConfig,
@@ -32,8 +34,12 @@ from movis_gcs.safety.safety_manager import SafetyManager
 from movis_gcs.ui.components.top_status_bar import TopStatusBar
 from movis_gcs.ui.design_system import build_stylesheet
 from movis_gcs.ui.widgets.actuator_panel import ActuatorPanel
+from movis_gcs.ui.widgets.camera_preview_panel import CameraPreviewPanel
 from movis_gcs.ui.widgets.drive_panel import DrivePanel
-from movis_gcs.ui.widgets.mission_panel import MissionPanel
+from movis_gcs.ui.widgets.mission_panel import (
+    MissionPanel,
+    evaluate_cac2027_start_preconditions,
+)
 from movis_gcs.ui.widgets.settings_dialog import SettingsDialog
 from movis_gcs.ui.widgets.telemetry_panel import TelemetryPanel
 from movis_gcs.ui.widgets.vision_panel import VisionPanel
@@ -91,10 +97,17 @@ class MainWindow(QMainWindow):
         profile: str = "physical",
         transport: str = "mock",
         enable_file_logging: bool = True,
+        competition_no_video: bool = False,
         parent: Optional[QWidget] = None,
     ) -> None:
         super().__init__(parent)
         self._enable_file_logging = enable_file_logging
+        self._competition_no_video: bool = bool(competition_no_video)
+        self._mission_control_mode: str = "none"
+        self._is_stop_only_mission: bool = False
+        self._is_cac2027_mission: bool = False
+        self._cac2027_start_in_flight: bool = False
+        self._cac2027_start_deadline: float = 0.0
         self.resize(1280, 720)
         self.setMinimumSize(1024, 640)
         self.setStyleSheet(build_stylesheet())
@@ -111,9 +124,10 @@ class MainWindow(QMainWindow):
         self.safety: SafetyManager
         self.mode_manager: ControlModeManager
         self.cac_manual: Optional[CacManualController] = None
+        self.phys_manual: Optional[PhysicalManualController] = None
         self.cac_actuators: Optional[CacActuatorController] = None
         self.cac_mission: Optional[CacMissionController] = None
-        self.drive: DriveController | CacManualController
+        self.drive: DriveController | CacManualController | PhysicalManualController
         self.arm: ArmControllerInterface
         self._build_backend(self.config)
         self._update_window_title()
@@ -127,12 +141,24 @@ class MainWindow(QMainWindow):
 
         self.top_bar = TopStatusBar(self.config.profile_name)
         self.top_bar.set_read_only(self.safety.is_read_only)
-        self.top_bar.set_arbiter_mode(self.cac_manual is not None)
+        self.top_bar.set_arbiter_mode(self.cac_manual is not None or self.phys_manual is not None)
         self.top_bar.software_stop_clicked.connect(self._on_software_stop)
         self.top_bar.rearm_clicked.connect(self._on_rearm)
         self.top_bar.profile_changed.connect(self.switch_profile)
         self.top_bar.settings_clicked.connect(self.open_settings_dialog)
         outer.addWidget(self.top_bar)
+
+        # Prominent safety alert banner (hidden unless a critical warning such as unconfirmed STOP is active)
+        self.safety_alert_banner = QLabel("")
+        self.safety_alert_banner.setObjectName("SafetyAlertBanner")
+        self.safety_alert_banner.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.safety_alert_banner.setFixedHeight(28)
+        self.safety_alert_banner.setStyleSheet(
+            "background-color: #B91C1C; color: #FFFFFF; font-weight: 700; "
+            "font-size: 12px; letter-spacing: 0.6px; border-bottom: 1px solid #FCA5A5;"
+        )
+        self.safety_alert_banner.setVisible(False)
+        outer.addWidget(self.safety_alert_banner)
 
         # Main 2-column body (Left: Single Switchable Viewport 59% | Right: Controls + Mission + Telemetry + Actuators 41%)
         body = QHBoxLayout()
@@ -144,27 +170,31 @@ class MainWindow(QMainWindow):
 
         right_col = QVBoxLayout()
         right_col.setContentsMargins(0, 0, 0, 0)
-        right_col.setSpacing(6)
+        right_col.setSpacing(4)
 
         self.drive_panel = DrivePanel(self.config)
         self.drive_panel.set_control_capabilities(
             read_only=self.safety.is_read_only,
-            arbiter_mode=self.cac_manual is not None,
+            arbiter_mode=self.cac_manual is not None or self.phys_manual is not None,
             allow_autonomous=self.safety.allow_autonomous,
         )
         self.mission_panel = MissionPanel()
-        self.mission_panel.setVisible(self.cac_mission is not None)
+        self.mission_panel.set_mission_control_mode(self._mission_control_mode)
+        self.mission_panel.setVisible(self.cac_mission is not None or self._is_cac2027_mission)
         self.telemetry_panel = TelemetryPanel()
         self.actuator_panel = ActuatorPanel(
             self.config.arm,
             loader_read_only=not self.safety.allow_actuator_commands,
         )
+        self.camera_preview_panel = CameraPreviewPanel(self.config)
+        self.camera_preview_panel.set_no_video_mode(self._competition_no_video)
+        self.vision_panel.set_no_video_mode(self._competition_no_video)
 
         right_col.addWidget(self.drive_panel)
         right_col.addWidget(self.mission_panel)
         right_col.addWidget(self.telemetry_panel)
         right_col.addWidget(self.actuator_panel)
-        right_col.addStretch(1)
+        right_col.addWidget(self.camera_preview_panel, 1)
 
         body.addLayout(right_col, 41)
         outer.addLayout(body, 1)
@@ -205,8 +235,16 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------- backend lifecycle
 
     def _update_window_title(self) -> None:
-        if self.config.transport_mode == "ros2_sim":
-            self.setWindowTitle("MOVIS Ground Control Station — ROS 2 Simulation")
+        if self.config.transport_mode == "ros2_physical":
+            if self.config.profile_name == "cac2027_ops":
+                self.setWindowTitle("MOVIS Ground Control Station — CAC 2027 Physical Ops (ROS 2)")
+            else:
+                self.setWindowTitle("MOVIS Ground Control Station — Physical Manual (ROS 2)")
+        elif self.config.transport_mode == "ros2_sim":
+            if self.config.profile_name == "cac2027_sim":
+                self.setWindowTitle("MOVIS Ground Control Station — CAC 2027 Nav Sim (ROS 2)")
+            else:
+                self.setWindowTitle("MOVIS Ground Control Station — ROS 2 Simulation")
         else:
             self.setWindowTitle("MOVIS Ground Control Station — Offline · Mock Data")
 
@@ -223,24 +261,51 @@ class MainWindow(QMainWindow):
             from movis_gcs.comms.ros_transport import RosTransport
 
             self.transport = RosTransport(cfg, self.store, self.logger)
+        elif cfg.transport_mode == "ros2_physical":
+            from movis_gcs.comms.physical_ros_transport import PhysicalRosTransport
+
+            self.transport = PhysicalRosTransport(cfg, self.store, self.logger)
         else:
             raise ValueError(f"Unsupported transport_mode: {cfg.transport_mode!r}")
 
+        is_physical_ros_profile = (
+            cfg.profile_name in ("physical_manual", "cac2027_ops") and cfg.ros_physical is not None
+        )
         read_only = bool(cfg.ros_simulation and cfg.ros_simulation.read_only_mode)
         arbiter_mode = bool(cfg.ros_simulation and cfg.ros_simulation.arbiter_mode and not read_only)
         allow_autonomous = (
-            bool(cfg.ros_simulation.allow_autonomous_mode)
+            bool(cfg.ros_physical.allow_autonomous_mode)
+            if is_physical_ros_profile and cfg.ros_physical is not None
+            else bool(cfg.ros_simulation.allow_autonomous_mode)
             if cfg.ros_simulation is not None
             else True
         )
         allow_actuator_commands = (
-            bool(cfg.ros_simulation.allow_actuator_commands)
+            False
+            if is_physical_ros_profile
+            else bool(cfg.ros_simulation.allow_actuator_commands)
             if cfg.ros_simulation is not None
             else True
         )
         mission_ctrl_enabled = bool(
             cfg.ros_simulation and cfg.ros_simulation.mission_control_enabled and not read_only
         )
+        if cfg.ros_physical is not None:
+            self._mission_control_mode = cfg.ros_physical.mission_control_mode
+        elif cfg.ros_simulation is not None:
+            self._mission_control_mode = cfg.ros_simulation.mission_control_mode
+        else:
+            self._mission_control_mode = "none"
+        self._is_stop_only_mission = self._mission_control_mode == "stop_only"
+        self._is_cac2027_mission = self._mission_control_mode in ("stop_only", "start_stop")
+        self._cac2027_start_in_flight = False
+        self._cac2027_start_deadline = 0.0
+        default_no_vid = bool(
+            (cfg.ros_physical and cfg.ros_physical.competition_no_video_default)
+            or (cfg.ros_simulation and cfg.ros_simulation.competition_no_video_default)
+        )
+        if default_no_vid:
+            self._competition_no_video = True
 
         self.safety = SafetyManager(
             self.transport,
@@ -253,8 +318,15 @@ class MainWindow(QMainWindow):
         self.mode_manager = ControlModeManager(self.safety)
         self.cac_actuators = None
         self.cac_mission = None
+        self.phys_manual = None
 
-        if arbiter_mode and cfg.ros_simulation is not None:
+        if is_physical_ros_profile and cfg.ros_physical is not None:
+            self.cac_manual = None
+            self.phys_manual = PhysicalManualController(
+                cfg.drive, cfg.ros_physical, self.safety, self.transport, self.logger
+            )
+            self.drive = self.phys_manual
+        elif arbiter_mode and cfg.ros_simulation is not None:
             self.cac_manual = CacManualController(
                 cfg.drive, cfg.ros_simulation, self.safety, self.transport, self.logger
             )
@@ -288,7 +360,25 @@ class MainWindow(QMainWindow):
         else:
             raise ValueError(f"Unsupported arm configuration: {cfg.arm!r}")
 
-        if arbiter_mode and self.cac_manual is not None:
+        if self.phys_manual is not None:
+            def _on_phys_conn_change(conn: ConnectionState) -> None:
+                if conn != ConnectionState.CONNECTED and self.phys_manual is not None:
+                    self.phys_manual.on_connection_lost(conn.value)
+                self.safety.on_connection_state_changed(conn)
+
+            self.transport.set_safety_callbacks(
+                on_connection_change=_on_phys_conn_change,
+                on_rc_override_change=self.safety.on_rc_override_changed,
+                on_power_loss_change=self.safety.on_power_rail_loss_changed,
+            )
+            set_phys_cb = getattr(self.transport, "set_physical_status_callbacks", None)
+            if callable(set_phys_cb):
+                set_phys_cb(
+                    on_gate_status=self.phys_manual.on_gate_status,
+                    on_esp32_status=self.phys_manual.on_esp32_status,
+                    on_stop_ack=self.phys_manual.on_stop_ack,
+                )
+        elif arbiter_mode and self.cac_manual is not None:
             if mission_ctrl_enabled:
                 self.cac_mission = CacMissionController(
                     self.safety,
@@ -324,8 +414,15 @@ class MainWindow(QMainWindow):
                     ),
                 )
         else:
+            def _on_default_conn_change(conn: ConnectionState) -> None:
+                # Never auto-restart an autonomous mission after disconnect/reconnect
+                self._cac2027_start_in_flight = False
+                if conn != ConnectionState.CONNECTED:
+                    self._cac2027_start_deadline = 0.0
+                self.safety.on_connection_state_changed(conn)
+
             self.transport.set_safety_callbacks(
-                on_connection_change=self.safety.on_connection_state_changed,
+                on_connection_change=_on_default_conn_change,
                 on_rc_override_change=self.safety.on_rc_override_changed,
                 on_power_loss_change=self.safety.on_power_rail_loss_changed,
             )
@@ -334,6 +431,10 @@ class MainWindow(QMainWindow):
             self.transport.connect()
         elif not is_mock:
             self.transport.connect()
+            if self._competition_no_video:
+                setter = getattr(self.transport, "set_competition_no_video", None)
+                if callable(setter):
+                    setter(True)
 
         self.logger.info(
             "Application",
@@ -341,7 +442,9 @@ class MainWindow(QMainWindow):
         )
 
     def _wire_signals(self) -> None:
-        self.vision_panel.view_changed.connect(self._on_vision_tick)
+        self.vision_panel.view_changed.connect(self._on_main_view_changed)
+        self.camera_preview_panel.expand_camera_requested.connect(self._on_toggle_camera_map_view)
+        self.camera_preview_panel.no_video_toggled.connect(self.set_competition_no_video)
 
         self.drive_panel.mode_requested.connect(self._on_mode_requested)
         self.drive_panel.direction_held.connect(self._on_direction_held)
@@ -360,6 +463,7 @@ class MainWindow(QMainWindow):
         self.mission_panel.resume_clicked.connect(self._on_mission_resume)
         self.mission_panel.abort_clicked.connect(self._on_mission_abort)
         self.mission_panel.reset_clicked.connect(self._on_mission_reset)
+        self.mission_panel.clear_error_clicked.connect(self._on_mission_clear_error)
 
     def _ensure_settings_dialog(self) -> SettingsDialog:
         if self._settings_dialog is None:
@@ -373,8 +477,25 @@ class MainWindow(QMainWindow):
             dlg.mock_encoders_toggled.connect(self._on_mock_encoders)
             dlg.mock_imu_toggled.connect(self._on_mock_imu)
             dlg.mock_freeze_toggled.connect(self._on_mock_freeze)
+            dlg.competition_no_video_toggled.connect(self.set_competition_no_video)
+            dlg.set_no_video_checked(self._competition_no_video)
             self._settings_dialog = dlg
         return self._settings_dialog
+
+    def set_competition_no_video(self, enabled: bool) -> None:
+        """Toggle competition No-Video mode (unsubscribes /camera/image in ROS 2 during scored runs)."""
+        val = bool(enabled)
+        self._competition_no_video = val
+        setter = getattr(self.transport, "set_competition_no_video", None)
+        if callable(setter):
+            setter(val)
+        elif val:
+            self.store.clear_camera_frame()
+        self.camera_preview_panel.set_no_video_mode(val)
+        self.vision_panel.set_no_video_mode(val)
+        if self._settings_dialog is not None:
+            self._settings_dialog.set_no_video_checked(val)
+        self._on_vision_tick()
 
     def open_settings_dialog(self) -> None:
         dlg = self._ensure_settings_dialog()
@@ -423,21 +544,28 @@ class MainWindow(QMainWindow):
 
         self.top_bar.set_profile_silent(self.config.profile_name)
         self.top_bar.set_read_only(self.safety.is_read_only)
-        self.top_bar.set_arbiter_mode(self.cac_manual is not None)
+        self.top_bar.set_arbiter_mode(self.cac_manual is not None or self.phys_manual is not None)
         self.vision_panel.apply_config(self.config)
         self.drive_panel.apply_config(self.config)
         self.drive_panel.set_control_capabilities(
             read_only=self.safety.is_read_only,
-            arbiter_mode=self.cac_manual is not None,
+            arbiter_mode=self.cac_manual is not None or self.phys_manual is not None,
             allow_autonomous=self.safety.allow_autonomous,
         )
-        self.mission_panel.setVisible(self.cac_mission is not None)
+        self.mission_panel.set_stop_only_ack_note("")
+        self.mission_panel.set_mission_control_mode(self._mission_control_mode)
+        self.mission_panel.setVisible(self.cac_mission is not None or self._is_cac2027_mission)
         self.actuator_panel.rebuild_for_config(
             self.config.arm,
             loader_read_only=not self.safety.allow_actuator_commands,
         )
+        self.camera_preview_panel.apply_config(self.config)
+        self.camera_preview_panel.set_no_video_mode(self._competition_no_video)
+        self.vision_panel.set_no_video_mode(self._competition_no_video)
+        self.camera_preview_panel.sync_main_view_mode(self.vision_panel.view_mode)
         if self._settings_dialog is not None:
             self._settings_dialog.apply_config(self.config)
+            self._settings_dialog.set_no_video_checked(self._competition_no_video)
         self._refresh_all()
 
     def switch_transport(self, transport_mode: str) -> None:
@@ -455,6 +583,7 @@ class MainWindow(QMainWindow):
     # -------------------------------------------------------- action handlers
 
     def _on_software_stop(self, reason: str = "Operator clicked SOFTWARE STOP") -> None:
+        self._cac2027_start_in_flight = False
         if self.cac_mission is not None:
             acks = self.cac_mission.trigger_global_stop(reason)
             self.actuator_panel.set_status_message(
@@ -464,16 +593,34 @@ class MainWindow(QMainWindow):
             if self.cac_actuators is not None:
                 self.cac_actuators.stop_motion(reason)
             self.safety.trigger_software_stop(reason)
+            if self._is_cac2027_mission:
+                self.mission_panel.set_stop_only_ack_note("SOFTWARE STOP sent (/mission/stop latched)")
         self.drive_panel.set_held_directions(set())
         self._refresh_fast()
 
     def _on_rearm(self) -> None:
-        ok, msg = self.safety.request_rearm(operator_confirmed=True)
+        if self.phys_manual is not None:
+            ok, msg = self.phys_manual.request_rearm()
+        else:
+            ok, msg = self.safety.request_rearm(operator_confirmed=True)
         if not ok:
             self.logger.warn("UI", f"Re-arm blocked: {msg}")
         self._refresh_fast()
 
     def _on_mode_requested(self, mode: ControlMode) -> None:
+        if self.phys_manual is not None:
+            if mode == ControlMode.MANUAL:
+                ok, msg = self.phys_manual.request_manual_mode()
+            elif mode == ControlMode.MONITOR:
+                ok, msg = self.phys_manual.request_monitor_mode()
+            elif mode == ControlMode.AUTONOMOUS:
+                ok, msg = self.phys_manual.request_autonomous_mode()
+            else:
+                ok, msg = False, f"Unsupported mode {mode.value}"
+            if not ok:
+                self.logger.warn("UI", f"Mode switch to {mode.value} rejected: {msg}")
+            self._refresh_fast()
+            return
         if self.cac_manual is not None:
             if mode == ControlMode.AUTONOMOUS:
                 if self.cac_mission is not None:
@@ -503,6 +650,10 @@ class MainWindow(QMainWindow):
         self._refresh_fast()
 
     def _on_direction_held(self, direction: str, held: bool) -> None:
+        if self.phys_manual is not None:
+            self.phys_manual.set_mouse_direction_held(direction, held)
+            self.drive_panel.set_held_directions(self.phys_manual.held_directions)
+            return
         if self.cac_manual is not None:
             self.cac_manual.set_mouse_direction_held(direction, held)
             self.drive_panel.set_held_directions(self.cac_manual.held_directions)
@@ -536,6 +687,48 @@ class MainWindow(QMainWindow):
             if not ok:
                 self.logger.warn("UI", f"Mission START rejected: {msg}")
             self._refresh_fast()
+            return
+        if self._mission_control_mode == "start_stop":
+            snap = self.store.snapshot()
+            can_start, blockers = evaluate_cac2027_start_preconditions(
+                snap, start_in_flight=self._cac2027_start_in_flight
+            )
+            if not can_start:
+                reason = "; ".join(blockers) or "Preconditions not met"
+                self.logger.warn("UI", f"Mission START blocked: {reason}")
+                self.mission_panel.set_stop_only_ack_note(f"START rejected: {reason}")
+                self._refresh_fast()
+                return
+            req_start = getattr(self.transport, "request_mission_start", None)
+            if not callable(req_start):
+                self.mission_panel.set_stop_only_ack_note("START unavailable: transport lacks /mission/start")
+                self._refresh_fast()
+                return
+            # Ensure manual drive is zeroed before handing off to autonomous mission
+            self.drive.force_zero("Autonomous mission START")
+            self._cac2027_start_in_flight = True
+            self._cac2027_start_deadline = time.monotonic() + 3.5
+            self.mission_panel.set_stop_only_ack_note("Mission START sent — awaiting /mission/start ACK...")
+
+            def _on_start_ack(ok: bool, msg: str) -> None:
+                if not ok:
+                    self._cac2027_start_in_flight = False
+                    self.logger.warn("UI", f"/mission/start rejected: {msg}")
+                    self.mission_panel.set_stop_only_ack_note(
+                        f"Mission START REJECTED ({msg or 'service rejected'})"
+                    )
+                else:
+                    self.logger.info("UI", f"/mission/start acknowledged: {msg}")
+                    self.mission_panel.set_stop_only_ack_note(
+                        f"Mission START ACK ({msg or 'accepted'}) — awaiting state confirmation..."
+                    )
+
+            ok_req, msg_req = req_start(_on_start_ack)
+            if not ok_req:
+                self._cac2027_start_in_flight = False
+                self.logger.warn("UI", f"Mission START failed: {msg_req}")
+                self.mission_panel.set_stop_only_ack_note(f"Mission START REJECTED ({msg_req})")
+            self._refresh_fast()
 
     def _on_mission_pause(self) -> None:
         if self.cac_mission is not None:
@@ -552,8 +745,27 @@ class MainWindow(QMainWindow):
             self._refresh_fast()
 
     def _on_mission_abort(self) -> None:
+        self._cac2027_start_in_flight = False
         if self.cac_mission is not None:
             self.cac_mission.abort_mission("Operator clicked ABORT")
+            self._refresh_fast()
+            return
+        if self._is_cac2027_mission:
+            req_stop = getattr(self.transport, "request_mission_stop", None)
+            if callable(req_stop):
+                self.mission_panel.set_stop_only_ack_note("Mission STOP sent — awaiting /mission/stop ACK...")
+
+                def _on_ack(ok: bool, msg: str) -> None:
+                    note = (
+                        f"Mission STOP CONFIRMED ({msg or 'stopped'})"
+                        if ok
+                        else f"Mission STOP UNCONFIRMED ({msg or 'no ACK'})"
+                    )
+                    self.mission_panel.set_stop_only_ack_note(note)
+
+                req_stop(_on_ack)
+            else:
+                self.mission_panel.set_stop_only_ack_note("Mock mode: Mission STOP recorded locally (no live robot)")
             self._refresh_fast()
 
     def _on_mission_reset(self) -> None:
@@ -561,6 +773,13 @@ class MainWindow(QMainWindow):
             ok, msg = self.cac_mission.reset_mission()
             if not ok:
                 self.logger.warn("UI", f"Mission RESET rejected: {msg}")
+            self._refresh_fast()
+
+    def _on_mission_clear_error(self) -> None:
+        if self.cac_mission is not None:
+            ok, msg = self.cac_mission.clear_error()
+            if not ok:
+                self.logger.warn("UI", f"Mission CLEAR ERROR blocked: {msg}")
             self._refresh_fast()
 
     # ------------------------------------------------------- timers & refresh
@@ -576,6 +795,30 @@ class MainWindow(QMainWindow):
 
     def _refresh_fast(self) -> None:
         snap = self.store.snapshot()
+        if self.phys_manual is not None:
+            perm = self.phys_manual.permission_state
+            can_drive = self.phys_manual.is_control_enabled
+            if self.phys_manual.stop_unconfirmed:
+                warn_txt = self.phys_manual.stop_warning_message
+                if self.safety_alert_banner.text() != warn_txt:
+                    self.safety_alert_banner.setText(warn_txt)
+                if self.safety_alert_banner.isHidden():
+                    self.safety_alert_banner.setVisible(True)
+            elif not self.safety_alert_banner.isHidden():
+                self.safety_alert_banner.setVisible(False)
+            self.top_bar.update_from_snapshot(snap, permission_state=perm)
+            self.drive_panel.update_from_snapshot(
+                snap,
+                can_drive,
+                permission_state=perm,
+                command_rate_hz=self.config.drive.command_rate_hz if can_drive else 0.0,
+            )
+            self.drive_panel.set_held_directions(self.phys_manual.held_directions)
+            if self._is_stop_only_mission and self.mission_panel.isVisible():
+                self.mission_panel.update_from_snapshot(snap)
+            return
+        if not self.safety_alert_banner.isHidden():
+            self.safety_alert_banner.setVisible(False)
         if self.cac_manual is not None:
             perm = self.cac_manual.permission_state
             if (
@@ -599,23 +842,58 @@ class MainWindow(QMainWindow):
                     autonomous_ready=self.cac_mission.is_autonomous_ready,
                     arbiter_owns_mission=(self.cac_manual.arbiter_active_source == "mission"),
                     stop_acks=self.cac_mission.stop_acknowledgments,
+                    start_in_flight=self.cac_mission.is_start_in_flight,
+                    can_clear_error=self.cac_mission.can_clear_error,
                 )
             return
         can_drive, _ = self.safety.can_drive()
         self.top_bar.update_from_snapshot(snap)
         self.drive_panel.update_from_snapshot(snap, can_drive)
         self.drive_panel.set_held_directions(self.drive.held_directions)
+        if self._is_cac2027_mission and self.mission_panel.isVisible():
+            if self._cac2027_start_in_flight:
+                raw_st = (snap.mission.state or "").upper()
+                if snap.mission.autonomy_enabled is True or (
+                    raw_st not in ("", "START", "UNAVAILABLE")
+                ):
+                    self._cac2027_start_in_flight = False
+                    if "awaiting" in self.mission_panel._stop_only_ack_note.lower():
+                        self.mission_panel.set_stop_only_ack_note("")
+                elif time.monotonic() > self._cac2027_start_deadline:
+                    self._cac2027_start_in_flight = False
+                    self.mission_panel.set_stop_only_ack_note(
+                        "Mission START UNCONFIRMED (timed out waiting for state transition)"
+                    )
+            self.mission_panel.update_from_snapshot(
+                snap,
+                start_in_flight=self._cac2027_start_in_flight,
+            )
+
+    def _on_main_view_changed(self, mode: str) -> None:
+        self.camera_preview_panel.sync_main_view_mode(mode)
+        self._on_vision_tick()
+
+    def _on_toggle_camera_map_view(self) -> None:
+        target = "map" if self.vision_panel.view_mode == "camera" else "camera"
+        self.vision_panel.set_view_mode(target)
 
     def _on_vision_tick(self, *_args) -> None:
         snap = self.store.snapshot()
-        grid = (
-            self.store.get_latest_occupancy_grid()
-            if self.vision_panel.view_mode == "map"
-            else None
+        in_map = self.vision_panel.view_mode == "map"
+        grid = self.store.get_latest_occupancy_grid() if in_map else None
+        g_cost = self.store.get_latest_global_costmap() if in_map else None
+        l_cost = self.store.get_latest_local_costmap() if in_map else None
+        a_bnd = self.store.get_latest_arena_boundary() if in_map else None
+        self.vision_panel.update_map(
+            snap,
+            grid,
+            global_costmap=g_cost,
+            local_costmap=l_cost,
+            arena_boundary=a_bnd,
         )
-        self.vision_panel.update_map(snap, grid)
+        cam_frame = self.store.get_latest_camera_frame()
+        self.camera_preview_panel.update_camera_frame(cam_frame, snap.is_mock_session)
         if self.vision_panel.view_mode == "camera":
-            cam_frame = self.store.get_latest_camera_frame()
             self.vision_panel.update_camera(cam_frame, snap.is_mock_session)
 
     def _on_telemetry_tick(self) -> None:
@@ -629,6 +907,7 @@ class MainWindow(QMainWindow):
                     can_arm,
                     motion_state=self.cac_actuators.motion_state,
                     targets=self.cac_actuators.current_targets(),
+                    fault_reason=self.cac_actuators.fault_reason,
                 )
             else:
                 self.actuator_panel.update_from_snapshot(snap, can_arm)
@@ -659,7 +938,10 @@ class MainWindow(QMainWindow):
             return False
 
         if etype == QEvent.Type.MouseButtonRelease:
-            if self.cac_manual is not None and self.cac_manual.mouse_direction is not None:
+            if self.phys_manual is not None:
+                self.phys_manual.release_all_mouse_directions()
+                self.drive_panel.set_held_directions(self.phys_manual.held_directions)
+            elif self.cac_manual is not None and self.cac_manual.mouse_direction is not None:
                 self.cac_manual.release_all_mouse_directions()
                 self.drive_panel.set_held_directions(self.cac_manual.held_directions)
             return False
@@ -671,7 +953,22 @@ class MainWindow(QMainWindow):
             if key in (Qt.Key.Key_Space, Qt.Key.Key_Escape):
                 self._on_software_stop("Keyboard SOFTWARE STOP shortcut")
                 return True
-            if self.cac_manual is not None:
+            if self.phys_manual is not None:
+                if key == Qt.Key.Key_Shift:
+                    self.phys_manual.set_shift_held(True)
+                    self.drive_panel.set_held_directions(self.phys_manual.held_directions)
+                    return False
+                if key == Qt.Key.Key_T:
+                    self._on_mode_requested(ControlMode.MANUAL)
+                    return True
+                if key == Qt.Key.Key_N:
+                    self._on_mode_requested(ControlMode.MONITOR)
+                    return True
+                if key in KEY_TO_DIRECTION:
+                    self.phys_manual.set_keyboard_direction(KEY_TO_DIRECTION[key], True)
+                    self.drive_panel.set_held_directions(self.phys_manual.held_directions)
+                    return True
+            elif self.cac_manual is not None:
                 if key == Qt.Key.Key_Shift:
                     self.cac_manual.set_shift_held(True)
                     self.drive_panel.set_held_directions(self.cac_manual.held_directions)
@@ -694,7 +991,16 @@ class MainWindow(QMainWindow):
             if event.isAutoRepeat():
                 return False
             key = Qt.Key(event.key())
-            if self.cac_manual is not None:
+            if self.phys_manual is not None:
+                if key == Qt.Key.Key_Shift:
+                    self.phys_manual.set_shift_held(False)
+                    self.drive_panel.set_held_directions(self.phys_manual.held_directions)
+                    return False
+                if key in KEY_TO_DIRECTION:
+                    self.phys_manual.set_keyboard_direction(KEY_TO_DIRECTION[key], False)
+                    self.drive_panel.set_held_directions(self.phys_manual.held_directions)
+                    return True
+            elif self.cac_manual is not None:
                 if key == Qt.Key.Key_Shift:
                     self.cac_manual.set_shift_held(False)
                     self.drive_panel.set_held_directions(self.cac_manual.held_directions)
@@ -722,6 +1028,17 @@ class MainWindow(QMainWindow):
             self.cac_actuators.stop_motion("Application closing")
         if self.cac_mission is not None:
             self.cac_mission.trigger_global_stop("Application closing")
-        self.drive.on_app_closing()
+        snap_close = self.store.snapshot()
+        idle_2027_monitor = (
+            self._is_cac2027_mission
+            and snap_close.control_mode == ControlMode.MONITOR
+            and snap_close.mission.state == "START"
+            and snap_close.mission.autonomy_enabled is False
+        )
+        if idle_2027_monitor:
+            # Zero drive without permanently latching /mission/stop on an already-idle mission
+            self.drive.force_zero("Application closing")
+        else:
+            self.drive.on_app_closing()
         self.transport.disconnect("Application closed")
         super().closeEvent(event)

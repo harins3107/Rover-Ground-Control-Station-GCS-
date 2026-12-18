@@ -34,6 +34,7 @@ class SettingsDialog(QDialog):
     mock_encoders_toggled = Signal(bool)
     mock_imu_toggled = Signal(bool)
     mock_freeze_toggled = Signal(bool)
+    competition_no_video_toggled = Signal(bool)
 
     def __init__(
         self,
@@ -72,8 +73,9 @@ class SettingsDialog(QDialog):
         self.btn_mode_mock.setObjectName("ModeButton")
         self.btn_mode_ros = QPushButton("ROS 2 Sim Live")
         self.btn_mode_ros.setObjectName("ModeButton")
+        self._ros_target_transport = "ros2_sim"
         self.btn_mode_mock.clicked.connect(lambda: self.transport_mode_requested.emit("mock"))
-        self.btn_mode_ros.clicked.connect(lambda: self.transport_mode_requested.emit("ros2_sim"))
+        self.btn_mode_ros.clicked.connect(lambda: self.transport_mode_requested.emit(self._ros_target_transport))
         tr_row.addWidget(self.btn_mode_mock)
         tr_row.addWidget(self.btn_mode_ros)
         ll.addLayout(tr_row)
@@ -89,6 +91,13 @@ class SettingsDialog(QDialog):
         conn_row.addWidget(self.btn_disconnect)
         conn_row.addWidget(self.btn_conn_loss)
         ll.addLayout(conn_row)
+
+        self.chk_no_video = QCheckBox("Competition No-Video Mode (Disable /camera/image for Scored Runs)")
+        self.chk_no_video.setToolTip(
+            "Unsubscribes /camera/image in ROS 2 to comply with competition rules prohibiting video streaming during scored runs."
+        )
+        self.chk_no_video.toggled.connect(self.competition_no_video_toggled.emit)
+        ll.addWidget(self.chk_no_video)
 
         sep = QFrame()
         sep.setObjectName("HairlineH")
@@ -122,8 +131,9 @@ class SettingsDialog(QDialog):
         self._profile_row = TelemetryRow("Active Profile", "N/A", compact=True)
         self._drive_topic_row = TelemetryRow("Drive Topic", "N/A", compact=True)
         self._sim_time_row = TelemetryRow("Sim Clock", "N/A", compact=True)
-        self._bt_row = TelemetryRow("BT Navigator", "N/A", compact=True)
-        self._cm_row = TelemetryRow("Collision Monitor", "N/A", compact=True)
+        self._bt_row = TelemetryRow("BT Navigator / Arbiter", "N/A", compact=True)
+        self._cm_row = TelemetryRow("Collision / Watchdog", "N/A", compact=True)
+        self._map_perf_row = TelemetryRow("Map / Perf", "N/A", compact=True)
         self._mission_row = TelemetryRow("Mission State", "N/A", compact=True)
         self._faults_row = TelemetryRow("Active Faults", "None", compact=True)
         self._verif_badge = StatusBadge("UNVERIFIED", "warn")
@@ -134,6 +144,7 @@ class SettingsDialog(QDialog):
             self._sim_time_row,
             self._bt_row,
             self._cm_row,
+            self._map_perf_row,
             self._mission_row,
             self._faults_row,
         ):
@@ -150,6 +161,7 @@ class SettingsDialog(QDialog):
         self._advisory_lbl = QLabel("")
         self._advisory_lbl.setWordWrap(True)
         self._advisory_lbl.setStyleSheet(f"color: {PALETTE['warn']}; font-size: 10px; background: transparent;")
+        self._last_advisory_txt: str = ""
         rl.addWidget(self._advisory_lbl)
         rl.addStretch()
         top_row.addWidget(right_panel, 1)
@@ -181,7 +193,10 @@ class SettingsDialog(QDialog):
 
     def apply_config(self, cfg: GcsConfig) -> None:
         is_mock = cfg.transport_mode == "mock"
-        ros_allowed = "ros2_sim" in cfg.allowed_transports
+        phys_ros_allowed = "ros2_physical" in cfg.allowed_transports
+        ros_allowed = ("ros2_sim" in cfg.allowed_transports) or phys_ros_allowed
+        self._ros_target_transport = "ros2_physical" if phys_ros_allowed else "ros2_sim"
+        self.btn_mode_ros.setText("ROS 2 Physical Live" if phys_ros_allowed else "ROS 2 Sim Live")
 
         self.btn_mode_ros.setEnabled(ros_allowed)
         self.btn_mode_mock.setProperty("active", "true" if is_mock else "false")
@@ -201,11 +216,43 @@ class SettingsDialog(QDialog):
                     f"Profile '{cfg.profile_name}' is in Phase 1 offline/mock mode "
                     "(live ROS 2 transport and command watchdog are deferred to Phase 2)."
                 )
+        elif phys_ros_allowed and is_mock:
+            if cfg.profile_name == "cac2027_ops":
+                self._transport_note.setText(
+                    "CAC 2027 Physical Ops using Offline Mock. Click 'ROS 2 Physical Live' to connect "
+                    "to origin/dev cac_rover (velocity_gate, esp32_bridge, Nav2, STOP-only mission monitor)."
+                )
+            else:
+                self._transport_note.setText(
+                    "Physical Manual profile using Offline Mock. Click 'ROS 2 Physical Live' to connect "
+                    "to Jetson velocity_gate (/teleop/cmd_vel) + esp32_bridge (actuators & autonomy disabled)."
+                )
+        elif phys_ros_allowed and not is_mock:
+            if cfg.profile_name == "cac2027_ops":
+                self._transport_note.setText(
+                    "Connected to ROS 2 Jazzy CAC 2027 Physical Ops (origin/dev cac_rover). "
+                    "Mission control is STOP-only (/mission/stop); toggle No-Video for scored runs."
+                )
+            else:
+                self._transport_note.setText(
+                    "Connected to ROS 2 Jazzy Physical Manual transport (Jetson velocity_gate -> esp32_bridge). "
+                    "Zero local serial ports, zero actuators, zero autonomy."
+                )
         elif is_mock:
-            if cfg.ros_simulation and cfg.ros_simulation.read_only_mode:
+            if cfg.profile_name == "cac2027_sim":
+                self._transport_note.setText(
+                    "CAC 2027 Nav Sim profile using Offline Mock. Click 'ROS 2 Sim Live' to connect "
+                    "to origin/navigation_simulation (Gazebo Harmonic + Nav2 + 2027 2D arena, START + STOP mission)."
+                )
+            elif cfg.ros_simulation and cfg.ros_simulation.read_only_mode:
                 self._transport_note.setText(
                     "CAC 2026 profile using Offline Mock. Click 'ROS 2 Sim Live' for strictly "
-                    "read-only observation of /home/lenovo/cac_sim_jazzy (zero drive/arm publishers)."
+                    "read-only observation of cac_sim_jazzy (zero drive/arm publishers)."
+                )
+            elif cfg.ros_simulation and cfg.ros_simulation.mission_control_enabled:
+                self._transport_note.setText(
+                    "CAC 2026 Full Ops profile using Offline Mock. Click 'ROS 2 Sim Live' for unified "
+                    "MONITOR + MANUAL + AUTONOMOUS + 3-DOF Loader control through drive_arbiter & Gazebo watchdog."
                 )
             elif cfg.ros_simulation and cfg.ros_simulation.arbiter_mode:
                 self._transport_note.setText(
@@ -218,10 +265,20 @@ class SettingsDialog(QDialog):
                     "via /cmd_vel_nav -> velocity_smoother -> collision_monitor."
                 )
         else:
-            if cfg.ros_simulation and cfg.ros_simulation.read_only_mode:
+            if cfg.profile_name == "cac2027_sim":
+                self._transport_note.setText(
+                    "Connected to ROS 2 Jazzy CAC 2027 Nav Sim (origin/navigation_simulation). "
+                    "Drive via /cmd_vel_nav -> velocity_smoother -> collision_monitor; validated mission START + STOP."
+                )
+            elif cfg.ros_simulation and cfg.ros_simulation.read_only_mode:
                 self._transport_note.setText(
                     "Connected to ROS 2 Jazzy in READ-ONLY observation mode (Phase 2A). "
                     "Drive, actuator, and mission publishing are disabled."
+                )
+            elif cfg.ros_simulation and cfg.ros_simulation.mission_control_enabled:
+                self._transport_note.setText(
+                    "Connected to ROS 2 Jazzy in CAC 2026 Full Ops mode: exclusive drive_arbiter "
+                    "(/teleop/cmd_vel or /mission/cmd_vel -> /cmd_vel) + 3-DOF ramped loader control."
                 )
             elif cfg.ros_simulation and cfg.ros_simulation.arbiter_mode:
                 self._transport_note.setText(
@@ -252,6 +309,8 @@ class SettingsDialog(QDialog):
         self._profile_row.set_value(f"{cfg.profile_name.upper()} ({cfg.arm.kind})", "primary")
         if cfg.ros_simulation and cfg.ros_simulation.read_only_mode:
             self._drive_topic_row.set_value("DISABLED (READ-ONLY)", "warn")
+        elif cfg.ros_physical is not None:
+            self._drive_topic_row.set_value(cfg.ros_physical.drive_cmd_topic, "accent")
         else:
             topic = cfg.ros_simulation.drive_cmd_topic if cfg.ros_simulation else cfg.topics.teleop_cmd_vel
             self._drive_topic_row.set_value(topic, "accent")
@@ -260,6 +319,11 @@ class SettingsDialog(QDialog):
             "SIM REFERENCE" if verified else "UNVERIFIED HARDWARE",
             "ok" if verified else "warn",
         )
+
+    def set_no_video_checked(self, enabled: bool) -> None:
+        self.chk_no_video.blockSignals(True)
+        self.chk_no_video.setChecked(bool(enabled))
+        self.chk_no_video.blockSignals(False)
 
     def update_from_snapshot(self, snap: TelemetrySnapshot) -> None:
         if not self.isVisible():
@@ -271,17 +335,31 @@ class SettingsDialog(QDialog):
         else:
             self._sim_time_row.set_value("N/A", "muted")
 
-        self._bt_row.set_value(diag.bt_navigator_state or "N/A", "primary" if diag.status.is_active else "muted")
-        cm_txt = (
-            f"{diag.collision_monitor_action} ({diag.collision_monitor_polygon})"
-            if diag.collision_monitor_action not in ("N/A", "")
-            else "N/A"
-        )
-        cm_tone = "warn" if "STOP" in cm_txt.upper() or "SLOW" in cm_txt.upper() else "primary"
-        self._cm_row.set_value(cm_txt, cm_tone if diag.status.is_active else "muted")
+        if diag.arbiter_mode:
+            src = (diag.arbiter_active_source or "N/A").upper()
+            arb_ok = "OK" if diag.arbiter_status_ok else ("TRIP" if diag.arbiter_watchdog_tripped else "OFFLINE")
+            self._bt_row.set_value(f"Arbiter: {src} ({arb_ok})", "ok" if diag.arbiter_status_ok else "fault")
+            gz_ok = "TRIP" if (diag.gz_watchdog_tripped or diag.gz_watchdog_require_zero) else ("OK" if diag.gz_watchdog_ok else "N/A")
+            self._cm_row.set_value(f"Gazebo Watchdog: {gz_ok}", "ok" if gz_ok == "OK" else "fault" if gz_ok == "TRIP" else "muted")
+        else:
+            self._bt_row.set_value(diag.bt_navigator_state or "N/A", "primary" if diag.status.is_active else "muted")
+            cm_txt = (
+                f"{diag.collision_monitor_action} ({diag.collision_monitor_polygon})"
+                if diag.collision_monitor_action not in ("N/A", "")
+                else "N/A"
+            )
+            cm_tone = "warn" if "STOP" in cm_txt.upper() or "SLOW" in cm_txt.upper() else "primary"
+            self._cm_row.set_value(cm_txt, cm_tone if diag.status.is_active else "muted")
 
-        m_state = snap.mission.state or "UNAVAILABLE"
-        m_tone = "fault" if m_state == "FAILED" else "ok" if snap.mission.status.is_active else "muted"
+        map_str = diag.map_summary or "No /map"
+        cb_str = f"cb<{diag.ros_callback_max_ms:.1f}ms" if diag.ros_callback_max_ms is not None else "cb:N/A"
+        self._map_perf_row.set_value(
+            f"{map_str} · {cb_str} · drop:{diag.camera_dropped_frames}",
+            "primary" if diag.status.is_active else "muted",
+        )
+
+        m_state = snap.mission.operational_state or snap.mission.state or "UNAVAILABLE"
+        m_tone = "fault" if m_state in ("FAILED", "SAFETY_STOPPED") else "ok" if snap.mission.status.is_active else "muted"
         self._mission_row.set_value(m_state, m_tone)
 
         if snap.active_faults:
@@ -289,7 +367,10 @@ class SettingsDialog(QDialog):
         else:
             self._faults_row.set_value("None", "ok")
 
-        self._advisory_lbl.setText(diag.advisory or "")
+        adv = diag.advisory or ""
+        if adv != self._last_advisory_txt:
+            self._advisory_lbl.setText(adv)
+            self._last_advisory_txt = adv
 
         # Refresh event log only when logger sequence advances
         seq = self._logger.sequence

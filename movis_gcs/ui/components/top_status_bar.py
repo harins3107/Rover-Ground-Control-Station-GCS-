@@ -39,13 +39,16 @@ class TopStatusBar(QFrame):
 
         layout.addWidget(self._divider())
 
-        # Active profile switcher: Physical / Sim M2 / CAC 2026 / Manual / Full Ops
+        # Active profile switcher: Physical / Physical Manual / Sim M2 / CAC 2026 / Manual / Full Ops
         self.profile_combo = QComboBox()
-        self.profile_combo.addItem("Physical (2-Servo)", "physical")
+        self.profile_combo.addItem("Physical (Mock Only)", "physical")
+        self.profile_combo.addItem("Physical Manual (ROS 2)", "physical_manual")
         self.profile_combo.addItem("Sim M2 (5-DOF)", "simulation")
         self.profile_combo.addItem("CAC 2026 (3-DOF)", "cac2026")
         self.profile_combo.addItem("CAC 2026 Manual", "cac2026_manual")
         self.profile_combo.addItem("CAC 2026 Ops (Full)", "cac2026_ops")
+        self.profile_combo.addItem("CAC 2027 Physical Ops", "cac2027_ops")
+        self.profile_combo.addItem("CAC 2027 Nav Sim", "cac2027_sim")
         init_idx = self.profile_combo.findData(active_profile)
         self.profile_combo.setCurrentIndex(init_idx if init_idx >= 0 else 0)
         self.profile_combo.setFixedHeight(28)
@@ -165,8 +168,11 @@ class TopStatusBar(QFrame):
             else:
                 self.conn_badge.set_state("MOCK · DISCONNECTED", "muted")
         else:
+            is_physical_ros = "Physical" in (snap.link.transport_name or "")
             if cs == ConnectionState.CONNECTED:
-                self.conn_badge.set_state("ROS 2 · SIM LIVE", "ok")
+                self.conn_badge.set_state(
+                    "ROS 2 · PHYSICAL LIVE" if is_physical_ros else "ROS 2 · SIM LIVE", "ok"
+                )
             elif cs == ConnectionState.CONNECTING:
                 self.conn_badge.set_state("ROS 2 · CONNECTING", "warn")
             elif cs == ConnectionState.LOST:
@@ -193,10 +199,17 @@ class TopStatusBar(QFrame):
                 "MISSION ACTIVE": "ok",
                 "MISSION READY": "accent",
                 "STANDBY": "warn",
+                "DISARMED": "warn",
                 "SELECTING...": "accent",
+                "RE-ARMING...": "accent",
+                "SENSOR HOLD": "warn",
+                "RC OVERRIDE": "warn",
                 "STOPPED": "fault",
+                "STOP LATCHED": "fault",
+                "STOP UNCONFIRMED": "fault",
                 "WATCHDOG FAULT": "fault",
                 "DISCONNECTED": "fault",
+                "LINK LOST": "fault",
             }
             self.safety_badge.set_state(permission_state, perm_tones.get(permission_state, "warn"))
         elif self._read_only and ss == SafetyState.DISARMED:

@@ -19,6 +19,7 @@ from movis_gcs.core.config_schema import (
     PhysicalTwoServoArmConfig,
     PowerConfig,
     ProfileVerificationConfig,
+    RosPhysicalConfig,
     RosSimulationConfig,
     SafetyConfig,
     SimActuatorSpec,
@@ -34,7 +35,10 @@ PROFILE_FILES = {
     "cac2026": "profile_cac2026.yaml",
     "cac2026_manual": "profile_cac2026_manual.yaml",
     "cac2026_ops": "profile_cac2026_ops.yaml",
+    "cac2027_ops": "profile_cac2027_ops.yaml",
+    "cac2027_sim": "profile_cac2027_sim.yaml",
     "physical": "profile_physical.yaml",
+    "physical_manual": "profile_physical_manual.yaml",
 }
 
 EXPECTED_SIM_5DOF_JOINTS = frozenset(
@@ -53,6 +57,8 @@ VALID_MOTOR_IDS = frozenset({"FL", "FR", "RL", "RR"})
 VALID_LIDAR_MODES = frozenset({"scan_2d", "cloud_3d", "none"})
 VALID_ARENA_FRAME_MODES = frozenset({"fixed_world", "slam_map"})
 SIM_ALLOWED_TRANSPORT_SET = frozenset({"mock", "ros2_sim"})
+PHYSICAL_MANUAL_ALLOWED_TRANSPORT_SET = frozenset({"mock", "ros2_physical"})
+PHYSICAL_FORBIDDEN_DRIVE_TOPICS = frozenset({"/cmd_vel", "/cmd_vel_safe"})
 
 
 class ConfigValidationError(ValueError):
@@ -254,6 +260,14 @@ def load_config(
             raise ConfigValidationError(
                 f"Physical rover profile is strictly offline-only: allowed_transports must be ('mock',), got {allowed_transports}."
             )
+    elif profile_name in ("physical_manual", "cac2027_ops"):
+        invalid_phys_t = [t for t in allowed_transports if t not in PHYSICAL_MANUAL_ALLOWED_TRANSPORT_SET]
+        if invalid_phys_t:
+            raise ConfigValidationError(
+                f"Physical profile '{profile_name}' permits only {sorted(PHYSICAL_MANUAL_ALLOWED_TRANSPORT_SET)}, got {invalid_phys_t}"
+            )
+        if bool(profile_meta.get("use_sim_time", False)):
+            raise ConfigValidationError(f"Physical profile '{profile_name}' must have use_sim_time: false.")
     else:
         invalid_sim_t = [t for t in allowed_transports if t not in SIM_ALLOWED_TRANSPORT_SET]
         if invalid_sim_t:
@@ -328,11 +342,11 @@ def load_config(
     )
 
     arm_cfg = _parse_arm(prof["arm"])
-    if profile_name == "physical" and not isinstance(arm_cfg, PhysicalTwoServoArmConfig):
+    if profile_name in ("physical", "physical_manual", "cac2027_ops") and not isinstance(arm_cfg, PhysicalTwoServoArmConfig):
         raise ConfigValidationError(
-            f"Physical rover profile requires 'physical_2servo' arm configuration, got {arm_cfg.kind!r}."
+            f"Physical rover profile '{profile_name}' requires 'physical_2servo' arm configuration, got {arm_cfg.kind!r}."
         )
-    if profile_name != "physical" and isinstance(arm_cfg, PhysicalTwoServoArmConfig):
+    if profile_name not in ("physical", "physical_manual", "cac2027_ops") and isinstance(arm_cfg, PhysicalTwoServoArmConfig):
         raise ConfigValidationError(
             f"Simulation profile '{profile_name}' cannot use physical_2servo arm configuration."
         )
@@ -361,6 +375,15 @@ def load_config(
 
     arena_raw = prof["arena"]
     berm = arena_raw.get("berm_target", {})
+    layout_version = str(arena_raw.get("layout_version", "2026_1d")).strip().lower()
+    if layout_version not in ("2026_1d", "2027_2d"):
+        raise ConfigValidationError(f"Invalid arena.layout_version: {layout_version!r}")
+    raw_markers = arena_raw.get("apriltag_markers", ())
+    parsed_markers = tuple(
+        (int(m["id"]), float(m["x"]), float(m["y"]), float(m.get("yaw", 0.0)))
+        for m in raw_markers
+        if isinstance(m, dict)
+    )
     arena_cfg = ArenaConfig(
         length_m=float(arena_raw["length_m"]),
         width_m=float(arena_raw["width_m"]),
@@ -372,6 +395,9 @@ def load_config(
         berm_target_y=float(berm.get("y", 0.0)),
         berm_target_size_x=float(berm.get("size_x", 0.9)),
         berm_target_size_y=float(berm.get("size_y", 1.25)),
+        layout_version=layout_version,  # type: ignore[arg-type]
+        zones_y={k: (float(v[0]), float(v[1])) for k, v in arena_raw.get("zones_y", {}).items()},
+        apriltag_markers=parsed_markers,
     )
 
     ros_sim_cfg: Optional[RosSimulationConfig] = None
@@ -394,6 +420,18 @@ def load_config(
                 f"Invalid arena_frame_mode {arena_frame_mode!r}; expected one of {sorted(VALID_ARENA_FRAME_MODES)}"
             )
         wheel_joint_map = _parse_wheel_joint_map(rs.get("wheel_joint_map"))
+        sim_mission_mode = str(
+            rs.get(
+                "mission_control_mode",
+                "full"
+                if (bool(rs.get("mission_control_enabled", False)) and not bool(rs.get("read_only_mode", False)))
+                else "none",
+            )
+        ).strip().lower()
+        if sim_mission_mode not in ("none", "stop_only", "start_stop", "full"):
+            raise ConfigValidationError(
+                f"Simulation profile mission_control_mode must be one of ('none', 'stop_only', 'start_stop', 'full'), got {sim_mission_mode!r}"
+            )
         ros_sim_cfg = RosSimulationConfig(
             drive_cmd_topic=drive_topic,
             forbidden_drive_topics=forbidden,
@@ -440,7 +478,100 @@ def load_config(
             mission_status_topic=_validate_optional_topic(
                 "mission_status_topic", rs.get("mission_status_topic")
             ),
+            mission_control_mode=sim_mission_mode,  # type: ignore[arg-type]
+            competition_no_video_default=bool(rs.get("competition_no_video_default", False)),
+            arena_boundary_topic=_validate_optional_topic(
+                "arena_boundary_topic", rs.get("arena_boundary_topic")
+            ),
+            global_costmap_topic=_validate_optional_topic(
+                "global_costmap_topic", rs.get("global_costmap_topic")
+            ),
+            local_costmap_topic=_validate_optional_topic(
+                "local_costmap_topic", rs.get("local_costmap_topic")
+            ),
+            slam_map_topic=_validate_optional_topic(
+                "slam_map_topic", rs.get("slam_map_topic")
+            ),
+            payload_level_topic=_validate_optional_topic(
+                "payload_level_topic", rs.get("payload_level_topic")
+            ),
+            container_level_topic=_validate_optional_topic(
+                "container_level_topic", rs.get("container_level_topic")
+            ),
+            mission_stop_topic=_validate_optional_topic(
+                "mission_stop_topic", rs.get("mission_stop_topic")
+            ),
         )
+
+    ros_physical_cfg: Optional[RosPhysicalConfig] = None
+    if "ros_physical" in prof and isinstance(prof["ros_physical"], dict):
+        if profile_name not in ("physical_manual", "cac2027_ops"):
+            raise ConfigValidationError(
+                f"'ros_physical' configuration is only permitted on 'physical_manual' or 'cac2027_ops', not {profile_name!r}."
+            )
+        rp = prof["ros_physical"]
+        if "serial_port" in rp:
+            raise ConfigValidationError("Direct serial_port configuration is forbidden in MOVIS GCS.")
+        drive_topic = str(rp["drive_cmd_topic"]).strip()
+        estop_topic = str(rp.get("estop_topic", "/estop")).strip()
+        forbidden = tuple(str(t).strip() for t in rp.get("forbidden_drive_topics", ()))
+        blocked_phys = set(forbidden) | set(safety_cfg.protected_bridge_topics) | set(PHYSICAL_FORBIDDEN_DRIVE_TOPICS)
+        if not drive_topic.startswith("/") or drive_topic in blocked_phys:
+            raise ConfigValidationError(
+                f"Physical drive_cmd_topic '{drive_topic}' is forbidden: must route via /teleop/cmd_vel -> velocity_gate."
+            )
+        if not estop_topic.startswith("/"):
+            raise ConfigValidationError(f"Invalid physical estop_topic: {estop_topic!r}")
+        if profile_name == "physical_manual" and bool(rp.get("allow_autonomous_mode", False)):
+            raise ConfigValidationError("Phase 1 physical_manual profile forbids allow_autonomous_mode: true.")
+        if bool(rp.get("allow_actuator_commands", False)):
+            raise ConfigValidationError(f"Physical profile '{profile_name}' forbids allow_actuator_commands: true.")
+        enc_fresh = float(rp.get("encoder_freshness_sec", 0.5))
+        status_to = float(rp.get("status_timeout_sec", 1.0))
+        if enc_fresh <= 0.0 or status_to <= 0.0:
+            raise ConfigValidationError("Physical freshness and status timeouts must be positive.")
+        raw_channels = rp.get("wheel_tick_channels", {"FL": 0, "RL": 1, "FR": 2, "RR": 3})
+        if not isinstance(raw_channels, dict) or set(raw_channels.keys()) != VALID_MOTOR_IDS:
+            raise ConfigValidationError(f"wheel_tick_channels must map {sorted(VALID_MOTOR_IDS)} to 0..3.")
+        tick_channels = {str(k).upper(): int(v) for k, v in raw_channels.items()}
+        if any(v < 0 or v > 3 for v in tick_channels.values()):
+            raise ConfigValidationError(f"Invalid wheel_tick_channels indices: {tick_channels!r}")
+        phys_mission_mode = str(rp.get("mission_control_mode", "none")).strip().lower()
+        if phys_mission_mode not in ("none", "stop_only"):
+            raise ConfigValidationError(
+                f"Physical profile mission_control_mode must be 'none' or 'stop_only', got {phys_mission_mode!r}"
+            )
+        ros_physical_cfg = RosPhysicalConfig(
+            drive_cmd_topic=drive_topic,
+            estop_topic=estop_topic,
+            forbidden_drive_topics=tuple(sorted(set(forbidden) | set(PHYSICAL_FORBIDDEN_DRIVE_TOPICS))),
+            subscriptions={str(k): str(v) for k, v in rp.get("subscriptions", {}).items()},
+            services={str(k): str(v) for k, v in rp.get("services", {}).items()},
+            encoder_freshness_sec=enc_fresh,
+            status_timeout_sec=status_to,
+            camera_max_fps=float(rp.get("camera_max_fps", 10.0)),
+            localhost_only_expected=bool(rp.get("localhost_only_expected", False)),
+            allow_autonomous_mode=bool(rp.get("allow_autonomous_mode", False)),
+            allow_actuator_commands=False,
+            wheel_tick_channels=tick_channels,
+            mission_control_mode=phys_mission_mode,  # type: ignore[arg-type]
+            competition_no_video_default=bool(rp.get("competition_no_video_default", False)),
+            arena_boundary_topic=_validate_optional_topic(
+                "arena_boundary_topic", rp.get("arena_boundary_topic")
+            ),
+            global_costmap_topic=_validate_optional_topic(
+                "global_costmap_topic", rp.get("global_costmap_topic")
+            ),
+            slam_map_topic=_validate_optional_topic(
+                "slam_map_topic", rp.get("slam_map_topic")
+            ),
+            mission_stop_topic=_validate_optional_topic(
+                "mission_stop_topic", rp.get("mission_stop_topic")
+            ),
+            enable_nav2_diagnostics=bool(rp.get("enable_nav2_diagnostics", False)),
+        )
+    elif profile_name in ("physical_manual", "cac2027_ops"):
+        raise ConfigValidationError(f"Profile '{profile_name}' requires a 'ros_physical' configuration block.")
 
     return GcsConfig(
         profile_name=str(profile_meta["name"]),
@@ -478,4 +609,5 @@ def load_config(
         power=power_cfg,
         arena=arena_cfg,
         ros_simulation=ros_sim_cfg,
+        ros_physical=ros_physical_cfg,
     )

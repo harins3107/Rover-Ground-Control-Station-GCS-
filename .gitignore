@@ -1,8 +1,48 @@
+# Python virtual environments & project-local tools
 .venv/
+venv/
 .tools/
+
+# Python bytecode & test/lint caches
 __pycache__/
 *.py[cod]
+*$py.class
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+
+# ROS 2 workspace build/install/log directories
+build/
+install/
+log/
+
+# Runtime & Gazebo logs
 logs/
 *.log
+.gz/
+gz_logs/
+
+# Local environment files & credentials (never ignore templates like .env.example)
+.env
+.env.local
+.env.*.local
+*.local.yaml
+*.pem
+*.key
+
+# Temporary debug dumps & scratch captures
+tmp_*.png
+debug_*.png
+debug_*.json
+*.tmp
+
+# OS & editor artifacts
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
