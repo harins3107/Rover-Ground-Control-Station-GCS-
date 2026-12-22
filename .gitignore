@@ -26,13 +26,37 @@ logs/
 .gz/
 gz_logs/
 
-# Local environment files & credentials (never ignore templates like .env.example)
+# Local environment files, credentials, API keys, tokens & SSH keys (keep example templates)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!.env.template
 *.local.yaml
+*.local.yml
+*.local.json
 *.pem
 *.key
+*.p12
+*.pfx
+*.jks
+*.crt
+*.cer
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+id_ecdsa
+id_ecdsa.*
+id_dsa
+id_dsa.*
+credentials.json
+*credentials*.json
+*secret*.json
+secrets.yaml
+secrets.yml
+*.token
+.netrc
+.pypirc
 
 # Temporary debug dumps & scratch captures
 tmp_*.png

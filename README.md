@@ -169,7 +169,7 @@ The GCS is strictly forbidden from bypassing the robot/simulator arbitration cha
 
 ### 1. Clone the GCS Repository
 ```bash
-git clone -b GUI https://github.com/MOVIS-VITC/Caterpillar_2027.git ~/movis_rover_gui
+git clone -b GUI https://github.com/harins3107/movis-rover-gui.git ~/movis_rover_gui
 cd ~/movis_rover_gui
 ```
 
